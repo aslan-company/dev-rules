@@ -74,9 +74,9 @@ jobs:
             state=$(gh api "repos/$REPO/issues/$n" --jq 'if .pull_request then "PR" else .state end' 2>/dev/null) || state=missing
             case "$state" in
               open) ;;
+              closed) [[ "$release" == true ]] || error "issue #$n は閉じています。開いている issue を参照してください。" ;;
               PR) error "#$n は PR です。この作業の issue の番号を書いてください。" ;;
               missing) error "issue #$n がありません。" ;;
-              *) error "issue #$n は閉じています。開いている issue を参照してください。" ;;
             esac
           done
 
