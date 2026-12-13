@@ -1,0 +1,5 @@
+{
+  "name": "aslan",
+  "owner": { "name": "aslan-company" },
+  "plugins": [{ "name": "dev-rules", "source": "./", "description": "開発の規約をフックで守らせる" }]
+}
