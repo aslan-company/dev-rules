@@ -177,3 +177,102 @@ describe("shell reading", () => {
     assert.equal(rule(bash("git commit -m \"$(cat <<'EOF'\nfeat: x\nEOF\n)\"", { branch: "develop" })), "no-commit-on-protected-branch");
   });
 });
+
+describe("review findings", () => {
+  test("the branch a command line switches to is the one later commands run on", () => {
+    const createThenCommit = "git switch -c feat/12-login origin/develop && git add -A && git commit -m 'feat: x'";
+    assert.equal(bash(createThenCommit, { branch: "develop" }), null);
+    assert.equal(bash("git checkout develop && git pull && git checkout -b feat/13-next", { branch: "feat/12-login" }), null);
+    const createPushPr =
+      "git switch -c feat/12-login origin/develop && git push -u origin feat/12-login && gh pr create --base develop --title t --body 'Closes #12'";
+    assert.equal(bash(createPushPr, { branch: "develop" }), null);
+    assert.equal(rule(bash("git switch develop && git merge --no-ff feat/12-login && git push")), "no-push-to-protected-branch");
+    assert.equal(rule(bash("git checkout main && git commit -am 'hotfix'")), "no-commit-on-protected-branch");
+  });
+
+  test("a broken .dev-rules.json stops publishing but still allows fixing it", () => {
+    const broken = (command) =>
+      decide(
+        { tool_name: "Bash", tool_input: { command }, cwd: "/repo", transcript_path: "/t" },
+        {
+          readRepo: () => {
+            throw new Error(".dev-rules.json を JSON として読めません");
+          },
+          lookupPullRequest: () => null,
+          readTranscript: () => POTETO,
+        },
+      );
+    assert.equal(rule(broken("git commit -m x")), "readable-config");
+    assert.equal(rule(broken("git push origin main --no-verify")), "readable-config");
+    assert.equal(broken("git checkout -- .dev-rules.json"), null);
+  });
+
+  test("a PR body from a heredoc keeps quoted phrases and the Closes line", () => {
+    const cmd =
+      'gh pr create --base develop --title "feat: x" --body "$(cat <<\'EOF\'\n## Summary\n- Show "not found" message\n\nCloses #12\nEOF\n)"';
+    assert.equal(bash(cmd), null);
+    assert.equal(bash("gh pr create --base develop --title t --body-file - <<'EOF'\nCloses #12\nEOF"), null);
+  });
+
+  test("heredoc bodies are not commands, and an apostrophe in one hides nothing", () => {
+    assert.equal(bash("git commit -F - <<'EOF'\ndocs: rules\n\ngit push origin main is stopped\nEOF"), null);
+    assert.equal(bash("cat > /tmp/notes.md <<'EOF'\ngit push origin main\nEOF"), null);
+    assert.equal(rule(bash("cat > /tmp/body.md <<'EOF'\nDon't merge yet\nEOF\ngit push origin develop")), "no-push-to-protected-branch");
+  });
+
+  test("redirections are not arguments", () => {
+    assert.equal(bash("git switch -c feat/12-login 2>&1 | tail -2", { branch: "develop" }), null);
+    const green = { baseRefName: "develop", statusCheckRollup: [{ name: "ci", conclusion: "SUCCESS" }] };
+    assert.equal(bash("gh pr merge --merge 2>&1 | tail -3", { pr: green }), null);
+    assert.equal(bash("git branch > /tmp/b.txt"), null);
+    assert.equal(rule(bash("git push > /dev/null 2>&1", { branch: "develop" })), "no-push-to-protected-branch");
+  });
+
+  test("a refspec built by substitution counts as the current branch", () => {
+    assert.equal(rule(bash("git push origin $(git branch --show-current)", { branch: "develop" })), "no-push-to-protected-branch");
+    assert.equal(bash('git push -u origin "$(git rev-parse --abbrev-ref HEAD)"'), null);
+  });
+
+  test("the settings guard looks only at settings files, wherever the session runs", () => {
+    assert.equal(run("Write", { file_path: "/repo/test/rules.test.mjs", content: '"disableAllHooks": true' }), null);
+    const outside = { tool_name: "Write", tool_input: { file_path: "/repo/.claude/settings.json", content: '{ "disableAllHooks": true }' }, cwd: "/private/tmp" };
+    const verdict = decide(outside, { readRepo: () => ({ state: "not-git" }), lookupPullRequest: () => null, readTranscript: () => "" });
+    assert.equal(rule(verdict), "keep-rules-on");
+  });
+
+  test("other ways of skipping hooks", () => {
+    assert.equal(rule(bash("git commit -nm 'x'")), "no-skipping-hooks");
+    assert.equal(rule(bash("git commit -anm 'x'")), "no-skipping-hooks");
+    assert.equal(rule(bash("git config core.hooksPath /dev/null")), "no-skipping-hooks");
+  });
+
+  test("bulk adds that pick up a secret file are stopped", () => {
+    const verdict = decide(
+      { tool_name: "Bash", tool_input: { command: "git add -A" }, cwd: "/repo", transcript_path: "/t" },
+      {
+        readRepo: () => ({ state: "managed", root: "/repo", branch: "feat/12-login", config: DEFAULTS }),
+        lookupPullRequest: () => null,
+        readTranscript: () => POTETO,
+        listAdded: () => ["src/a.ts", ".env"],
+      },
+    );
+    assert.equal(rule(verdict), "no-secret-files");
+  });
+
+  test("shell keywords do not hide a command", () => {
+    assert.equal(rule(bash("if ! git diff --cached --quiet; then git commit -m x; fi", { branch: "develop" })), "no-commit-on-protected-branch");
+    assert.equal(rule(bash("{ git push origin develop; }")), "no-push-to-protected-branch");
+  });
+
+  test("public keys and example env files are not secrets", () => {
+    assert.equal(bash("git add keys/id_rsa.pub .env.local.example"), null);
+  });
+
+  test("a branch started at HEAD on develop is cut from develop", () => {
+    assert.equal(bash("git switch -c feat/12-login HEAD", { branch: "develop" }), null);
+  });
+
+  test("Closes with a colon is an issue reference", () => {
+    assert.equal(bash('gh pr create --base develop --title t --body "Closes: #12"'), null);
+  });
+});

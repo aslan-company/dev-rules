@@ -2,17 +2,12 @@
 pre-commit:
   jobs:
     - name: secrets
-      run: gitleaks git --staged --no-banner --redact
+      run: gitleaks git --pre-commit --staged --no-banner --redact
 
 pre-push:
+  piped: true
   jobs:
     - name: no-push-to-protected-branch
       use_stdin: true
-      run: |
-        while read -r local_ref local_sha remote_ref remote_sha; do
-          case "$remote_ref" in
-            refs/heads/develop|refs/heads/main)
-              echo "develop と main へは直接 push せず、作業ブランチから PR にしてください。"
-              exit 1 ;;
-          esac
-        done
+      script: protect-branches.sh
+      runner: sh

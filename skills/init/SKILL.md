@@ -23,7 +23,7 @@ description: 新しいリポジトリ、またはまだ .dev-rules.json のな�
    - `AGENTS.md`（「このリポジトリのこと」はリポジトリに合わせて埋める）と `CLAUDE.md`
    - `.claude/settings.json` の `extraKnownMarketplaces` と `enabledPlugins`
    - `.github/workflows/pr-rules.yml`
-   - `lefthook.yml` の2つのジョブ。lefthook がなければ `brew install lefthook gitleaks` を人に頼み、入ったら `lefthook install` する。
+   - `lefthook.yml` の2つのジョブと `.lefthook/pre-push/protect-branches.sh`。trunk と release の名前を変えたなら、スクリプトのブランチ名も合わせる。lefthook がなければ `brew install lefthook gitleaks` を人に頼み、入ったら `lefthook install` する。
    - リポジトリにリンターやフォーマッターがあれば、lefthook の pre-commit と CI に足す。なければ言語に合うものを人に提案する。
 7. **PR を出す。** `develop` 宛てで、本文に `Closes #<issue番号>`。CI が緑になったらマージコミットでマージする。
 

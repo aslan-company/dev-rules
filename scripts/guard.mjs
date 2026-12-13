@@ -4,12 +4,27 @@ import { readFileSync } from "node:fs";
 import { readRepo } from "./lib/repo.mjs";
 import { decide } from "./lib/rules.mjs";
 
-function lookupPullRequest(target, cwd) {
-  const args = ["pr", "view", ...(target ? [target] : []), "--json", "baseRefName,statusCheckRollup"];
+function run(command, args, cwd) {
+  return execFileSync(command, args, { cwd, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "ignore"] });
+}
+
+function lookupPullRequest(target, repoFlag, cwd) {
+  const args = ["pr", "view", ...(target ? [target] : []), ...(repoFlag ? ["-R", repoFlag] : [])];
   try {
-    return JSON.parse(execFileSync("gh", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+    return JSON.parse(run("gh", [...args, "--json", "baseRefName,statusCheckRollup"], cwd));
   } catch {
     return null;
+  }
+}
+
+function listAdded(cwd, args) {
+  try {
+    return run("git", ["add", "--dry-run", ...args], cwd)
+      .split("\n")
+      .map((line) => /^add '(.*)'$/.exec(line)?.[1])
+      .filter(Boolean);
+  } catch {
+    return [];
   }
 }
 
@@ -21,16 +36,18 @@ function readTranscript(path) {
   }
 }
 
-const event = JSON.parse(readFileSync(0, "utf8"));
-const verdict = decide(event, { readRepo, lookupPullRequest, readTranscript });
-if (verdict) {
+function deny(reason) {
   process.stdout.write(
     JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: `[dev-rules: ${verdict.rule}] ${verdict.reason}`,
-      },
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason },
     }),
   );
+}
+
+try {
+  const event = JSON.parse(readFileSync(0, "utf8"));
+  const verdict = decide(event, { readRepo, lookupPullRequest, readTranscript, listAdded });
+  if (verdict) deny(`[dev-rules: ${verdict.rule}] ${verdict.reason}`);
+} catch (error) {
+  deny(`[dev-rules] 規約の確認ができませんでした（${error.message}）。原因を直してから、もう一度試してください。`);
 }

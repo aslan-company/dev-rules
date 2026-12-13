@@ -1,5 +1,5 @@
 # 各リポジトリの PR から呼ぶ。行き先、ブランチ名、issue への参照と実在を確かめる。
-# 呼ぶ側: templates/pr-rules.yml
+# 呼ぶ側: templates/.github/workflows/pr-rules.yml
 name: pr-rules
 
 on:
@@ -62,7 +62,7 @@ jobs:
             fi
           fi
 
-          refs=$(printf '%s' "$BODY" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?) +#[0-9]+' | grep -oE '[0-9]+' || true)
+          refs=$(printf '%s' "$BODY" | grep -oiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):? +#[0-9]+' | grep -oE '[0-9]+' || true)
           if [[ -z "$refs" ]]; then
             error "PR の本文に、この作業の issue を 'Closes #番号' か 'Refs #番号' で書いてください。issue がなければ先に作ってください。"
           fi
@@ -71,10 +71,11 @@ jobs:
           fi
 
           for n in $refs; do
-            state=$(gh issue view "$n" -R "$REPO" --json state --jq .state 2>/dev/null || echo MISSING)
+            state=$(gh api "repos/$REPO/issues/$n" --jq 'if .pull_request then "PR" else .state end' 2>/dev/null) || state=missing
             case "$state" in
-              OPEN) ;;
-              MISSING) error "issue #$n がありません（PR の番号を書いていないか確かめてください）。" ;;
+              open) ;;
+              PR) error "#$n は PR です。この作業の issue の番号を書いてください。" ;;
+              missing) error "issue #$n がありません。" ;;
               *) error "issue #$n は閉じています。開いている issue を参照してください。" ;;
             esac
           done
