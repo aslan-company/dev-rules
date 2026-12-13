@@ -13,5 +13,5 @@
 
 ## このリポジトリのこと
 
-- テスト: `node --test test/`、検証: `claude plugin validate .`
+- テスト: `node --test`、検証: `claude plugin validate .`
 - フックの本体は scripts/、規約の本文は rules.md、新しいリポジトリに置くものは templates/。

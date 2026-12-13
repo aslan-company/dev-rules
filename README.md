@@ -42,6 +42,6 @@ Claude Code で `/dev-rules:init` を実行します。準備がまだのリポ�
 ## 開発
 
 ```sh
-node --test test/
+node --test
 claude plugin validate .
 ```
