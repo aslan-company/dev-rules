@@ -1,0 +1,6 @@
+{
+  "name": "dev-rules",
+  "description": "開発の規約（issue から始める、develop から切る、マージコミットだけ、poteto-mode など）をフックで守らせる",
+  "author": { "name": "aslan-company" },
+  "repository": "https://github.com/aslan-company/dev-rules"
+}

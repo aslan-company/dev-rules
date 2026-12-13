@@ -1,0 +1,13 @@
+# dev-rules の規約のうち、人の手元で止めるもの。リポジトリのリントやテストはこの下に足す。
+pre-commit:
+  jobs:
+    - name: secrets
+      run: gitleaks git --pre-commit --staged --no-banner --redact
+
+pre-push:
+  piped: true
+  jobs:
+    - name: no-push-to-protected-branch
+      use_stdin: true
+      script: protect-branches.sh
+      runner: sh
