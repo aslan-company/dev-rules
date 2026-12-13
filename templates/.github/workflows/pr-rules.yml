@@ -1,0 +1,15 @@
+# 行き先、ブランチ名、issue への参照を確かめる（中身は aslan-company/dev-rules）。
+# 本文を直した時にも走るよう、edited でも動かす。
+name: pr-rules
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  rules:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: aslan-company/dev-rules/.github/workflows/pr-rules.yml@main

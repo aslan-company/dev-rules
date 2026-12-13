@@ -1,0 +1,18 @@
+# dev-rules の規約のうち、人の手元で止めるもの。リポジトリのリントやテストはこの下に足す。
+pre-commit:
+  jobs:
+    - name: secrets
+      run: gitleaks git --staged --no-banner --redact
+
+pre-push:
+  jobs:
+    - name: no-push-to-protected-branch
+      use_stdin: true
+      run: |
+        while read -r local_ref local_sha remote_ref remote_sha; do
+          case "$remote_ref" in
+            refs/heads/develop|refs/heads/main)
+              echo "develop と main へは直接 push せず、作業ブランチから PR にしてください。"
+              exit 1 ;;
+          esac
+        done

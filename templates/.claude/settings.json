@@ -1,0 +1,6 @@
+{
+  "extraKnownMarketplaces": {
+    "aslan": { "source": { "source": "github", "repo": "aslan-company/dev-rules", "ref": "main" } }
+  },
+  "enabledPlugins": { "dev-rules@aslan": true }
+}
