@@ -143,11 +143,10 @@ describe("work pull request", () => {
     assert.match(check([file(null, before)]).join(), /追加は spec/);
     assert.match(check([file(before, null)]).join(), /削除は spec/);
   });
-  test("markdown in a folder under the specs is not a spec", () => {
-    assert.deepEqual(check([{ path: "docs/specs/notes/memo.md", before: null, after: "x" }]), []);
-  });
-  test("the template and README are not specs", () => {
-    assert.deepEqual(check([{ path: "docs/specs/_template.md", before: "a", after: "b" }, { path: "docs/specs/README.md", before: "a", after: "b" }]), []);
+  test("documents around the specs go through a spec pull request too", () => {
+    for (const path of ["docs/glossary.md", "docs/domain/booking.md", "docs/adr/0001-x.md", "docs/specs/README.md", "docs/specs/notes/memo.md"]) {
+      assert.match(check([{ path, before: "a", after: "b" }]).join(), /spec\/ のブランチの PR で変えて/, path);
+    }
   });
 });
 

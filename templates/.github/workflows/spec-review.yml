@@ -1,0 +1,21 @@
+# 仕様の PR（spec/ のブランチ）を、Claude が仕様一式と突き合わせる（中身は aslan-company/dev-rules）。
+# 管理者が PR に「/spec-dismiss F番号 理由」とコメントすると、その指摘を外してやり直す。
+# リポジトリの Actions の secret に ANTHROPIC_API_KEY が要る。
+name: spec-review
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  issue_comment:
+    types: [created]
+
+jobs:
+  spec:
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: write
+    uses: aslan-company/dev-rules/.github/workflows/spec-review.yml@main
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
