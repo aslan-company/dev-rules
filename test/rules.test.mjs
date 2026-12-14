@@ -282,3 +282,24 @@ describe("review findings", () => {
     assert.equal(bash('gh pr create --base develop --title t --body "Closes: #12"'), null);
   });
 });
+
+describe("spec findings", () => {
+  test("Claude cannot post a dismissal in any spelling", () => {
+    for (const cmd of [
+      'gh pr comment 12 --body "/spec-dismiss F1 誤検知"',
+      "gh pr comment 12 --body-file - <<'EOF'\nありがとう\n/spec-dismiss F2 違う\nEOF",
+      'gh api repos/o/r/issues/12/comments -f body="/spec-dismiss F1 x"',
+      "curl -X POST https://api.github.com/repos/o/r/issues/12/comments -d '{\"body\":\"x\"}' && gh pr comment 12 -b '/spec-dismiss F3 y'",
+    ]) {
+      assert.equal(rule(bash(cmd)), "no-dismissing-spec-findings", cmd);
+    }
+  });
+  test("a dismissal written to a file first is still caught", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dismiss-"));
+    writeFileSync(join(dir, "c.md"), "/spec-dismiss F1 x\n");
+    assert.equal(rule(bash(`gh pr comment 12 --body-file ${join(dir, "c.md")}`)), "no-dismissing-spec-findings");
+  });
+  test("mentioning the command in prose passes", () => {
+    assert.equal(bash('gh pr comment 12 --body "人が `/spec-dismiss F1 理由` で外せます"'), null);
+  });
+});

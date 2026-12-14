@@ -1,0 +1,75 @@
+# 仕様の PR を、Claude が仕様一式と突き合わせる。指摘が残る間は赤。
+# 人（リポジトリの管理者）が PR に「/spec-dismiss F番号 理由」とコメントすると、その指摘を外してやり直す。
+# 呼ぶ側: templates/.github/workflows/spec-review.yml
+name: spec-review
+
+on:
+  workflow_call:
+    inputs:
+      dev-rules-ref:
+        type: string
+        default: main
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+jobs:
+  review:
+    name: 1 仕様の整合（AI）
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'spec/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: aslan-company/dev-rules
+          ref: ${{ inputs.dev-rules-ref }}
+          path: .dev-rules-tool
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --prefix .dev-rules-tool --omit=dev --ignore-scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          BODY: ${{ github.event.pull_request.body }}
+        shell: bash
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          node .dev-rules-tool/scripts/spec-review.mjs --base "origin/$BASE" --pr "$NUMBER" --repo "$REPO" --body-file "$RUNNER_TEMP/body.md"
+
+  # 外すコメントが付いたら、その PR の最新のレビューをやり直す（やり直した結果が PR の CI に出る）。
+  rerun:
+    name: 仕様の整合をやり直す
+    if: github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '/spec-dismiss')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          WORKFLOW: ${{ github.workflow }}
+        shell: bash
+        run: |
+          head=$(gh pr view "$NUMBER" -R "$REPO" --json headRefName,headRefOid --jq '.headRefName + " " + .headRefOid')
+          read -r branch sha <<< "$head"
+          run=$(gh run list -R "$REPO" --workflow "$WORKFLOW" --branch "$branch" --event pull_request --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [[ -z "$run" ]]; then
+            echo "::error::この PR の仕様の整合チェックの実行が見つかりません"
+            exit 1
+          fi
+          gh run rerun "$run" -R "$REPO"

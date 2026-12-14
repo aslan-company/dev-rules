@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { branchPattern, CONFIG_FILE, protectedBranches } from "./repo.mjs";
+import { mentionsDismiss } from "./review.mjs";
 import { commands, flagValue, ghInvocation, gitInvocation, hasFlag, hasShortFlag, positionals } from "./shell.mjs";
 
 const ISSUE_REFERENCE = /\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):? +#\d+/i;
@@ -34,6 +35,28 @@ function pushDestinations(args, currentBranch) {
       .replace(/^refs\/heads\//, "")
       .replace(/^HEAD$/, currentBranch ?? "HEAD");
   });
+}
+
+function readText(cwd, path) {
+  try {
+    return readFileSync(resolve(cwd, path), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+// What a gh or curl command could post: its words (a "key=value" field counts by its value), its stdin, and the files it reads.
+function postedTexts(cmd) {
+  const texts = [cmd.stdin];
+  cmd.words.forEach((word, i) => {
+    const value = word.replace(/^[\w.-]+=/, "");
+    texts.push(value);
+    if (value.startsWith("@")) texts.push(readText(cmd.cwd, value.slice(1)));
+    if (["--body-file", "-F", "--input", "--data-binary", "-d", "--data"].includes(cmd.words[i - 1]) && !word.startsWith("@")) {
+      texts.push(readText(cmd.cwd, word));
+    }
+  });
+  return texts;
 }
 
 function branchCreation(git) {
@@ -109,6 +132,15 @@ const bashRules = [
       const secret = named.find(isSecretFile) ?? listAdded(git.cwd, git.args).find(isSecretFile);
       if (secret) return `${secret} は鍵や秘密情報が入るファイルなので、コミットに入れないでください。.gitignore に足してください。`;
       return null;
+    },
+  },
+  {
+    id: "no-dismissing-spec-findings",
+    appliesTo: ["unmanaged", "managed"],
+    check({ cmd }) {
+      if (!["gh", "curl"].includes(cmd.words[0])) return null;
+      if (!postedTexts(cmd).some(mentionsDismiss)) return null;
+      return "/spec-dismiss で仕様の指摘を外せるのは人だけです。指摘が誤りだと思う時は、理由を添えて人に頼んでください。指摘が正しい時は仕様を直してください。";
     },
   },
   {
