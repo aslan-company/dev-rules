@@ -2,13 +2,12 @@
 //   node spec-check.mjs                       form of every spec, links between specs, acceptance IDs against tests
 //   node spec-check.mjs --base origin/develop --head spec/12-x [--body-file body.md]
 //                                             also what this pull request may change. Run it on the merged tree
-//                                             (the pull request's merge ref); the settings come from the merge base,
-//                                             so a pull request cannot loosen the rules that judge it.
-import { execFileSync } from "node:child_process";
+//                                             (the pull request's merge ref).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
-import { CONFIG_FILE, parseConfig, readRepo } from "./lib/repo.mjs";
+import { CONFIG_FILE } from "./lib/repo.mjs";
+import { openPullRequest } from "./lib/pull.mjs";
 import { checkPullRequest, isSpecPath, lintSpecs, parseSpec, pullRequestKind } from "./lib/spec.mjs";
 
 const skipDirs = new Set(["node_modules", "dist", "build", ".git", ".turbo", "tmp", "vendor", "test-results", "playwright-report"]);
@@ -29,34 +28,7 @@ function main() {
   const { values: args } = parseArgs({
     options: { base: { type: "string" }, head: { type: "string" }, "body-file": { type: "string" } },
   });
-  const repo = readRepo(process.cwd());
-  if (repo.state === "not-git") throw new Error("git リポジトリの中で実行してください");
-  const root = repo.root;
-  const git = (...a) =>
-    execFileSync("git", ["-c", "core.quotePath=false", ...a], {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  const show = (ref, path) => {
-    try {
-      return git("show", `${ref}:${path}`);
-    } catch {
-      return null;
-    }
-  };
-
-  let mergeBase = null;
-  if (args.base) {
-    try {
-      mergeBase = git("merge-base", args.base, "HEAD").trim();
-    } catch {
-      throw new Error(`${args.base} と今のコミットの共通の祖先が見つかりません（git fetch で ${args.base} を取ってきてください）`);
-    }
-  }
-  const baseConfig = mergeBase ? show(mergeBase, CONFIG_FILE) : null;
-  const config = baseConfig !== null ? parseConfig(baseConfig, `${args.base} の ${CONFIG_FILE}`) : repo.config;
+  const { root, git, show, mergeBase, config, changedPaths } = openPullRequest(process.cwd(), args.base);
   if (!config?.spec) {
     console.log(`spec-check: ${CONFIG_FILE} に spec がないので、仕様の確認はしません`);
     return 0;
@@ -80,10 +52,7 @@ function main() {
   const findings = lintSpecs(specs, tests);
 
   if (mergeBase) {
-    const changed = git("diff", "-z", "--name-only", "--no-renames", mergeBase, "HEAD")
-      .split("\0")
-      .filter(Boolean)
-      .map((path) => ({ path, before: show(mergeBase, path), after: show("HEAD", path) }));
+    const changed = changedPaths().map((path) => ({ path, before: show(mergeBase, path), after: show("HEAD", path) }));
     const specsBefore = git("ls-tree", "-z", "--name-only", mergeBase, `${settings.dir}/`)
       .split("\0")
       .filter((path) => isSpecPath(path, settings.dir))
