@@ -1,7 +1,7 @@
 // Has Claude check a spec pull request against the whole spec set, posts the findings on the pull request,
 // and fails while any finding is left. Run in CI on the merged tree:
 //   node spec-review.mjs --base origin/develop --pr 12 --repo owner/name --body-file body.md [--dry-run]
-// Needs ANTHROPIC_API_KEY, and GH_TOKEN with pull-requests: write. --dry-run prints the prompt and calls nothing.
+// Needs the claude CLI with CLAUDE_CODE_OAUTH_TOKEN, and GH_TOKEN with pull-requests: write. --dry-run prints the prompt and calls nothing.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,25 +37,41 @@ function documents(git, show, paths) {
     .map((f) => ({ path: f.path, text: show("HEAD", f.path) }));
 }
 
-async function ask(userPrompt, dismissed) {
-  const { default: Anthropic } = await import("@anthropic-ai/sdk");
-  const client = new Anthropic();
-  const message = await client.beta.messages
-    .stream({
-      model: MODEL,
-      max_tokens: 64000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      cache_control: { type: "ephemeral" },
-      output_config: { effort: "high", format: { type: "json_schema", schema: FINDINGS_SCHEMA } },
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userPrompt }, ...(dismissed ? [{ role: "system", content: dismissed }] : [])],
-    })
-    .finalMessage();
-  if (message.stop_reason === "refusal") throw new Error(`Claude がレビューを断りました（${message.stop_details?.category ?? "理由不明"}）`);
-  if (message.stop_reason === "max_tokens") throw new Error("レビューの答えが長すぎて途中で切れました");
-  const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-  return JSON.parse(text).findings;
+// Runs Claude Code itself, so the review uses the Claude subscription behind CLAUDE_CODE_OAUTH_TOKEN
+// (made with `claude setup-token`), not API billing. No tools: Claude only reads what it is given.
+// The dismissals go in the system prompt, apart from the material, so nothing in the material can pose as one.
+function ask(userPrompt, dismissed) {
+  const system = dismissed ? `${SYSTEM_PROMPT}\n\n${dismissed}` : SYSTEM_PROMPT;
+  const env = { ...process.env };
+  delete env.ANTHROPIC_API_KEY;
+  let out;
+  try {
+    out = execFileSync(
+      "claude",
+      [
+        "-p",
+        "--model", MODEL,
+        "--effort", "high",
+        "--tools", "",
+        "--strict-mcp-config",
+        "--setting-sources", "",
+        "--no-session-persistence",
+        "--max-turns", "5",
+        "--output-format", "json",
+        "--json-schema", JSON.stringify(FINDINGS_SCHEMA),
+        "--system-prompt", system,
+      ],
+      { input: userPrompt, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024, timeout: 25 * 60 * 1000 },
+    );
+  } catch (error) {
+    out = error.stdout;
+    if (!out) throw new Error(`Claude Code を起動できませんでした: ${error.message}`);
+  }
+  const result = JSON.parse(out);
+  if (result.is_error || !result.structured_output) {
+    throw new Error(`Claude Code のレビューが答えを返しませんでした: ${String(result.result ?? result.subtype).slice(0, 300)}`);
+  }
+  return result.structured_output.findings;
 }
 
 async function main() {
@@ -72,6 +88,9 @@ async function main() {
   if (!config?.spec) {
     console.log("spec-review: .dev-rules.json に spec がないので、仕様の整合チェックはしません");
     return 0;
+  }
+  if (!args["dry-run"] && !process.env.CLAUDE_CODE_OAUTH_TOKEN) {
+    throw new Error("CLAUDE_CODE_OAUTH_TOKEN がありません。claude setup-token で作ったトークンを、リポジトリの Settings → Secrets and variables → Actions に登録してください");
   }
   const paths = config.spec.paths;
   const docs = documents(git, show, paths);
@@ -108,9 +127,6 @@ async function main() {
     console.log(userPrompt);
     return 0;
   }
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error("ANTHROPIC_API_KEY がありません。リポジトリの Settings → Secrets and variables → Actions に登録してください");
-  }
 
   const previous = latestReview(comments);
   let findings;
@@ -118,7 +134,7 @@ async function main() {
     console.log("spec-review: 仕様も本文も外した指摘も前回と同じなので、前回のレビューを使います");
     findings = previous.findings;
   } else {
-    findings = numbered(await ask(userPrompt, dismissedPrompt(dismissed)));
+    findings = numbered(ask(userPrompt, dismissedPrompt(dismissed)));
   }
   for (const f of findings) console.log(`✗ ${f.id}（${f.kind}）${f.specs.join("、")}: ${f.summary}\n  ${f.detail}\n  直し方: ${f.suggestion}`);
   if (previous?.hash !== hash) {
