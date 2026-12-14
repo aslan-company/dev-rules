@@ -179,7 +179,12 @@ export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, 
   }
 
   for (const file of changed) {
-    if (!isSpec(file.path)) continue;
+    if (!isSpec(file.path)) {
+      if (underAny(file.path, settings.paths)) {
+        error(file.path, "仕様のまわりの文書（用語集、ドメインの説明、ADR など）も、spec/ のブランチの PR で変えてください。そこで仕様一式との突き合わせを受けます");
+      }
+      continue;
+    }
     if (file.before === null) {
       error(file.path, "仕様の追加は spec/ のブランチの PR で行ってください");
       continue;

@@ -63,12 +63,18 @@ jobs:
           REPO: ${{ github.repository }}
           NUMBER: ${{ github.event.issue.number }}
           WORKFLOW: ${{ github.workflow }}
+          AUTHOR: ${{ github.event.comment.user.login }}
         shell: bash
         run: |
+          level=$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" --jq .permission || echo none)
+          if [[ "$level" != "admin" ]]; then
+            echo "$AUTHOR は管理者ではないので、やり直しません"
+            exit 0
+          fi
           head=$(gh pr view "$NUMBER" -R "$REPO" --json headRefName,headRefOid --jq '.headRefName + " " + .headRefOid')
           read -r branch sha <<< "$head"
           run=$(gh run list -R "$REPO" --workflow "$WORKFLOW" --branch "$branch" --event pull_request --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [[ -z "$run" ]]; then
+          if [[ -z "$run" || "$run" == "null" ]]; then
             echo "::error::この PR の仕様の整合チェックの実行が見つかりません"
             exit 1
           fi

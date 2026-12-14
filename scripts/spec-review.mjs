@@ -3,12 +3,22 @@
 //   node spec-review.mjs --base origin/develop --pr 12 --repo owner/name --body-file body.md [--dry-run]
 // Needs ANTHROPIC_API_KEY, and GH_TOKEN with pull-requests: write. --dry-run prints the prompt and calls nothing.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { openPullRequest } from "./lib/pull.mjs";
-import { buildUserPrompt, collectDismissals, FINDINGS_SCHEMA, numbered, renderComment, SYSTEM_PROMPT } from "./lib/review.mjs";
+import {
+  buildUserPrompt,
+  collectDismissals,
+  dismissedPrompt,
+  FINDINGS_SCHEMA,
+  inputHash,
+  latestReview,
+  numbered,
+  renderComment,
+  SYSTEM_PROMPT,
+} from "./lib/review.mjs";
 
 const MODEL = "claude-opus-5-5";
 const REVIEWER = "github-actions[bot]";
@@ -17,14 +27,17 @@ function gh(args) {
   return execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 }
 
-function documentsUnder(root, path) {
-  const full = join(root, path);
-  if (!existsSync(full)) return [];
-  if (statSync(full).isFile()) return path.endsWith(".md") ? [path] : [];
-  return readdirSync(full).flatMap((name) => documentsUnder(root, `${path}/${name}`));
+// Tracked markdown files only, read from git: a symlink cannot pull in a file from outside the repository.
+function documents(git, show, paths) {
+  return git("ls-files", "-s", "-z", "--", ...paths)
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => ({ mode: line.split(" ")[0], path: line.slice(line.indexOf("\t") + 1) }))
+    .filter((f) => f.mode === "100644" && f.path.endsWith(".md"))
+    .map((f) => ({ path: f.path, text: show("HEAD", f.path) }));
 }
 
-async function ask(userPrompt) {
+async function ask(userPrompt, dismissed) {
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
   const client = new Anthropic();
   const message = await client.beta.messages
@@ -36,7 +49,7 @@ async function ask(userPrompt) {
       cache_control: { type: "ephemeral" },
       output_config: { effort: "high", format: { type: "json_schema", schema: FINDINGS_SCHEMA } },
       system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userPrompt }],
+      messages: [{ role: "user", content: userPrompt }, ...(dismissed ? [{ role: "system", content: dismissed }] : [])],
     })
     .finalMessage();
   if (message.stop_reason === "refusal") throw new Error(`Claude がレビューを断りました（${message.stop_details?.category ?? "理由不明"}）`);
@@ -55,13 +68,13 @@ async function main() {
       "dry-run": { type: "boolean" },
     },
   });
-  const { root, git, mergeBase, config } = openPullRequest(process.cwd(), args.base);
+  const { git, show, mergeBase, config } = openPullRequest(process.cwd(), args.base);
   if (!config?.spec) {
     console.log("spec-review: .dev-rules.json に spec がないので、仕様の整合チェックはしません");
     return 0;
   }
   const paths = config.spec.paths;
-  const documents = paths.flatMap((p) => documentsUnder(root, p)).map((path) => ({ path, text: readFileSync(join(root, path), "utf8") }));
+  const docs = documents(git, show, paths);
   const diff = git("diff", "--no-renames", mergeBase, "HEAD", "--", ...paths);
   const body = args["body-file"] ? readFileSync(args["body-file"], "utf8") : "";
 
@@ -80,12 +93,18 @@ async function main() {
     ? []
     : JSON.parse(gh(["api", "--paginate", "--slurp", `repos/${args.repo}/issues/${args.pr}/comments`]))
         .flat()
-        .map((c) => ({ author: c.user.login, body: c.body ?? "", fromReviewer: c.user.login === REVIEWER }));
+        .map((c) => ({
+          author: c.user.login,
+          body: c.body ?? "",
+          fromReviewer: c.user.login === REVIEWER,
+          edited: c.updated_at !== c.created_at,
+        }));
   const dismissed = collectDismissals(comments, canDismiss);
-  const userPrompt = buildUserPrompt({ documents, diff, body, dismissed });
+  const userPrompt = buildUserPrompt({ documents: docs, diff, body });
+  const hash = inputHash(userPrompt, dismissed);
 
   if (args["dry-run"]) {
-    console.log(`spec-review: 文書 ${documents.length} 件、差分 ${diff.length} 文字、外した指摘 ${dismissed.length} 件`);
+    console.log(`spec-review: 文書 ${docs.length} 件、差分 ${diff.length} 文字、外した指摘 ${dismissed.length} 件`);
     console.log(userPrompt);
     return 0;
   }
@@ -93,12 +112,21 @@ async function main() {
     throw new Error("ANTHROPIC_API_KEY がありません。リポジトリの Settings → Secrets and variables → Actions に登録してください");
   }
 
-  const findings = numbered(await ask(userPrompt));
-  const sha = git("rev-parse", "HEAD").trim();
-  const file = join(tmpdir(), "spec-review.md");
-  writeFileSync(file, renderComment({ findings, dismissed, sha }));
-  gh(["pr", "comment", args.pr, "--repo", args.repo, "--body-file", file]);
-  for (const f of findings) console.log(`✗ ${f.id}（${f.kind}）${f.specs.join("、")}: ${f.summary}`);
+  const previous = latestReview(comments);
+  let findings;
+  if (previous?.hash === hash) {
+    console.log("spec-review: 仕様も本文も外した指摘も前回と同じなので、前回のレビューを使います");
+    findings = previous.findings;
+  } else {
+    findings = numbered(await ask(userPrompt, dismissedPrompt(dismissed)));
+  }
+  for (const f of findings) console.log(`✗ ${f.id}（${f.kind}）${f.specs.join("、")}: ${f.summary}\n  ${f.detail}\n  直し方: ${f.suggestion}`);
+  if (previous?.hash !== hash) {
+    const sha = git("rev-parse", "HEAD").trim();
+    const file = join(tmpdir(), "spec-review.md");
+    writeFileSync(file, renderComment({ findings, dismissed, sha, hash }));
+    gh(["pr", "comment", args.pr, "--repo", args.repo, "--body-file", file]);
+  }
   console.log(`spec-review: 指摘 ${findings.length} 件、外した指摘 ${dismissed.length} 件`);
   return findings.length > 0 ? 1 : 0;
 }

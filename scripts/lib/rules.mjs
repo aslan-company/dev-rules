@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { branchPattern, CONFIG_FILE, protectedBranches } from "./repo.mjs";
-import { mentionsDismiss } from "./review.mjs";
+import { dismissesFinding } from "./review.mjs";
 import { commands, flagValue, ghInvocation, gitInvocation, hasFlag, hasShortFlag, positionals } from "./shell.mjs";
 
 const ISSUE_REFERENCE = /\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):? +#\d+/i;
@@ -38,25 +38,30 @@ function pushDestinations(args, currentBranch) {
 }
 
 function readText(cwd, path) {
+  if (!path || path.length > 4096) return undefined;
   try {
-    return readFileSync(resolve(cwd, path), "utf8");
+    const full = resolve(cwd, path);
+    if (statSync(full).size > 1024 * 1024) return undefined;
+    return readFileSync(full, "utf8");
   } catch {
     return undefined;
   }
 }
 
-// What a gh or curl command could post: its words (a "key=value" field counts by its value), its stdin, and the files it reads.
-function postedTexts(cmd) {
-  const texts = [cmd.stdin];
-  cmd.words.forEach((word, i) => {
-    const value = word.replace(/^[\w.-]+=/, "");
-    texts.push(value);
-    if (value.startsWith("@")) texts.push(readText(cmd.cwd, value.slice(1)));
-    if (["--body-file", "-F", "--input", "--data-binary", "-d", "--data"].includes(cmd.words[i - 1]) && !word.startsWith("@")) {
-      texts.push(readText(cmd.cwd, word));
-    }
-  });
-  return texts;
+const DISMISS_REASON =
+  "/spec-dismiss で仕様の指摘を外せるのは人だけです。指摘が誤りだと思う時は、理由を添えて人に頼んでください。指摘が正しい時は仕様を直してください。";
+
+// Claude posts with the person's GitHub login, so CI cannot tell who wrote a dismissal. Stop it at the source:
+// a command or other tool call (a GitHub or browser tool) whose input carries one, or a command naming a file that does.
+// Writing such a file, or committing it, is allowed (tests and docs quote dismissals); posting it is not.
+function dismissalIn(tool, input, cwd) {
+  if (EDIT_TOOLS.has(tool)) return false;
+  if (tool !== "Bash") return dismissesFinding(JSON.stringify(input));
+  const command = input.command ?? "";
+  if (dismissesFinding(command)) return true;
+  if (!/\b(gh|curl|wget|http|xh)\b|api\.github\.com/.test(command)) return false;
+  const paths = new Set(command.split(/[\s"'`()<>|;&=@]+/).filter((t) => /[\w./~-]/.test(t)));
+  return [...paths].some((p) => dismissesFinding(readText(cwd, p.replace(/^~(?=\/)/, homedir()))));
 }
 
 function branchCreation(git) {
@@ -132,15 +137,6 @@ const bashRules = [
       const secret = named.find(isSecretFile) ?? listAdded(git.cwd, git.args).find(isSecretFile);
       if (secret) return `${secret} は鍵や秘密情報が入るファイルなので、コミットに入れないでください。.gitignore に足してください。`;
       return null;
-    },
-  },
-  {
-    id: "no-dismissing-spec-findings",
-    appliesTo: ["unmanaged", "managed"],
-    check({ cmd }) {
-      if (!["gh", "curl"].includes(cmd.words[0])) return null;
-      if (!postedTexts(cmd).some(mentionsDismiss)) return null;
-      return "/spec-dismiss で仕様の指摘を外せるのは人だけです。指摘が誤りだと思う時は、理由を添えて人に頼んでください。指摘が正しい時は仕様を直してください。";
     },
   },
   {
@@ -285,6 +281,7 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
   };
   const tool = event.tool_name;
   const input = event.tool_input ?? {};
+  if (dismissalIn(tool, input, event.cwd)) return { rule: "no-dismissing-spec-findings", reason: DISMISS_REASON };
 
   if (EDIT_TOOLS.has(tool)) {
     const reason = keepRulesOn(input);
