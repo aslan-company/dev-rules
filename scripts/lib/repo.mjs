@@ -7,8 +7,17 @@ export const CONFIG_FILE = ".dev-rules.json";
 export const DEFAULTS = {
   trunk: "develop",
   release: "main",
-  branchTypes: ["feat", "fix", "docs", "ci", "chore", "refactor", "test", "perf", "build", "revert"],
+  branchTypes: ["spec", "feat", "fix", "docs", "ci", "chore", "refactor", "test", "perf", "build", "revert"],
   potetoMode: true,
+  spec: null,
+};
+
+// Turned on by a "spec" object in the config; unset keys take these values.
+export const SPEC_DEFAULTS = {
+  dir: "docs/specs",
+  paths: ["docs/specs", "docs/domain", "docs/adr", "docs/glossary.md"],
+  testDirs: ["e2e", "web", "server", "test", "tests", "src"],
+  testFile: "\\.(spec|test)\\.[cm]?[jt]sx?$|_test\\.go$",
 };
 
 function git(cwd, args) {
@@ -19,7 +28,7 @@ function git(cwd, args) {
   }
 }
 
-function parseConfig(text, where) {
+export function parseConfig(text, where) {
   let raw;
   try {
     raw = JSON.parse(text);
@@ -27,13 +36,22 @@ function parseConfig(text, where) {
     throw new Error(`${where} を JSON として読めません: ${error.message}`);
   }
   const config = { ...DEFAULTS, ...raw };
+  config.spec = raw?.spec ? { ...SPEC_DEFAULTS, ...raw.spec } : null;
+  if (typeof config.spec?.dir === "string") config.spec.dir = config.spec.dir.replace(/\/+$/, "");
+  const spec = config.spec;
+  const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
   const ok =
     typeof config.trunk === "string" &&
     typeof config.release === "string" &&
     Array.isArray(config.branchTypes) &&
     config.branchTypes.every((t) => typeof t === "string" && /^[a-z]+$/.test(t)) &&
-    typeof config.potetoMode === "boolean";
-  if (!ok) throw new Error(`${where} の形が違います（trunk と release は文字列、branchTypes は小文字の英字の配列、potetoMode は true か false）`);
+    typeof config.potetoMode === "boolean" &&
+    (spec === null || (typeof spec.dir === "string" && strings(spec.paths) && strings(spec.testDirs) && typeof spec.testFile === "string"));
+  if (!ok) {
+    throw new Error(
+      `${where} の形が違います（trunk と release は文字列、branchTypes は小文字の英字の配列、potetoMode は true か false、spec は dir・testFile が文字列で paths・testDirs が文字列の配列）`,
+    );
+  }
   return config;
 }
 

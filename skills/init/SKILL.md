@@ -19,7 +19,8 @@ description: 新しいリポジトリ、またはまだ .dev-rules.json のな�
 4. **issue を立てる。** タイトルは「dev-rules の規約を入れる」。
 5. **作業ブランチを切る。** `git switch -c chore/<issue番号>-dev-rules origin/develop`
 6. **ファイルを置く。** テンプレートから次をコピーする。すでにあるファイルは上書きせず、足りない部分だけを足す。
-   - `.dev-rules.json`（ブランチ名を変えたい時だけ中身を変える）
+   - `.dev-rules.json`（ブランチ名を変えたい時だけ中身を変える。`"spec": true` で仕様ファーストの確認が入る。仕様の置き場所を変える時は `"spec": {"dir": "...", "paths": [...]}`）
+   - `docs/specs/_template.md`（仕様の雛形。仕様の書き方は dev-rules の README の「仕様ファースト」）
    - `AGENTS.md`（「このリポジトリのこと」はリポジトリに合わせて埋める）と `CLAUDE.md`
    - `.claude/settings.json` の `extraKnownMarketplaces` と `enabledPlugins`
    - `.github/workflows/pr-rules.yml`
