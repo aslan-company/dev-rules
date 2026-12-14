@@ -1,4 +1,5 @@
 {
   "trunk": "develop",
-  "release": "main"
+  "release": "main",
+  "spec": true
 }

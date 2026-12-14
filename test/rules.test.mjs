@@ -3,15 +3,15 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { DEFAULTS } from "../scripts/lib/repo.mjs";
+import { DEFAULTS, SPEC_DEFAULTS } from "../scripts/lib/repo.mjs";
 import { decide } from "../scripts/lib/rules.mjs";
 
 const POTETO = '{"type":"tool_use","name":"Skill","input":{"skill":"poteto-mode"}}';
 
-function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, pr = null, agent } = {}) {
+function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, pr = null, agent, config = DEFAULTS } = {}) {
   const event = { tool_name: tool, tool_input: input, cwd: "/repo", transcript_path: "/t.jsonl", agent_id: agent };
   return decide(event, {
-    readRepo: () => (state === "not-git" ? { state } : { state, root: "/repo", branch, config: DEFAULTS }),
+    readRepo: () => (state === "not-git" ? { state } : { state, root: "/repo", branch, config }),
     lookupPullRequest: () => pr,
     readTranscript: () => transcript,
   });
@@ -137,6 +137,12 @@ describe("merging", () => {
   test("release PR into main is left to a person", () => {
     const release = { ...green, baseRefName: "main" };
     assert.equal(rule(bash("gh pr merge 22 --merge", { pr: release })), "merge-only-green-with-merge-commit");
+  });
+  test("spec PR is left to a person, since merging it is the agreement", () => {
+    const spec = { ...green, headRefName: "spec/30-booking" };
+    const config = { ...DEFAULTS, spec: SPEC_DEFAULTS };
+    assert.match(bash("gh pr merge 30 --merge", { pr: spec, config }).reason, /仕様の PR は人が/);
+    assert.equal(bash("gh pr merge 30 --merge", { pr: spec }), null);
   });
   test("green PR into develop with a merge commit passes", () => {
     assert.equal(bash("gh pr merge 12 --merge --delete-branch", { pr: green }), null);

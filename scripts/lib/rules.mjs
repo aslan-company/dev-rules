@@ -200,6 +200,9 @@ const bashRules = [
       if (pr.baseRefName === repo.config.release) {
         return `${repo.config.release} への PR（リリース）は人がマージします。Claude はマージせず、人に頼んでください。`;
       }
+      if (repo.config.spec && pr.headRefName?.startsWith("spec/")) {
+        return "仕様の PR は人がマージします（マージが仕様の合意になるため）。Claude はマージせず、人に頼んでください。";
+      }
       const checks = pr.statusCheckRollup ?? [];
       if (checks.length === 0) return "この PR の CI がまだ動いていません。CI が緑になってからマージしてください。";
       const notGreen = checks.filter((c) => !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion || c.state));

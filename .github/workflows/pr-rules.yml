@@ -1,4 +1,4 @@
-# 各リポジトリの PR から呼ぶ。行き先、ブランチ名、issue への参照と実在を確かめる。
+# 各リポジトリの PR から呼ぶ。行き先、ブランチ名、issue への参照と実在、仕様の規約を確かめる。
 # 呼ぶ側: templates/.github/workflows/pr-rules.yml
 name: pr-rules
 
@@ -13,7 +13,10 @@ on:
         default: main
       branch-types:
         type: string
-        default: feat|fix|docs|ci|chore|refactor|test|perf|build|revert
+        default: spec|feat|fix|docs|ci|chore|refactor|test|perf|build|revert
+      dev-rules-ref:
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -81,3 +84,29 @@ jobs:
           done
 
           exit $fail
+
+  spec:
+    name: 0 仕様の規約
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The merge ref: specs are checked as they will be on the trunk after the merge.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: aslan-company/dev-rules
+          ref: ${{ inputs.dev-rules-ref }}
+          path: .dev-rules-tool
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          HEAD: ${{ github.event.pull_request.head.ref }}
+          BODY: ${{ github.event.pull_request.body }}
+        shell: bash
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          node .dev-rules-tool/scripts/spec-check.mjs --base "origin/$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/body.md"

@@ -13,9 +13,11 @@ try {
   configError = error.message;
 }
 const config = repo.config ?? DEFAULTS;
-const rules = readFileSync(new URL("../rules.md", import.meta.url), "utf8")
+const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+const rules = (read("rules.md") + (config.spec ? read("rules-spec.md") : ""))
   .replaceAll("{trunk}", config.trunk)
-  .replaceAll("{release}", config.release);
+  .replaceAll("{release}", config.release)
+  .replaceAll("{specPaths}", config.spec?.paths.join("、") ?? "");
 
 const notes = [];
 if (hookEventName === "SubagentStart") {
