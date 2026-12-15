@@ -81,7 +81,7 @@
 | LANG-09 | 正常   | 英語の組の仕様が Agreed | 実装の PR で Implemented にする | 通る | 単体 |
 | LANG-10 | 異常   | 日本語の組で 合意 の仕様 | 実装の PR で、中身を変えずに英語の組に書き直す | 実装の PR では仕様を書き換えられないという誤り | 単体 |
 | LANG-11 | 正常   | 仕様の置き場所に `booking.md` と `booking.ja.md` | 書式と、受け入れ条件とテストの突き合わせを確かめる | `booking.ja.md` は確かめず、ID の重複も出ない | 単体 |
-| LANG-12 | 正常   | `"lang": "ja"` のリポジトリの仕様の PR で、関わる仕様を直していない | 変更メモ（`docs/specs/changes/<issue番号>.md`）に `No impact: other.md reason` を書く | 通る | 単体 |
+| LANG-12 | 正常   | `"lang": "ja"` のリポジトリの仕様の PR で、関わる仕様を直していない | 変更メモ（仕様の置き場所の下の `changes/<issue番号>.md`。spec-review.md）に `No impact: other.md reason` を書く | 通る | 単体 |
 | LANG-13 | 正常   | `"lang": "en"` のリポジトリの仕様の PR | 仕様の整合チェックを走らせる | AI への指示が英語で書くよう求め、PR コメントの見出しが英語 | 単体 |
 | LANG-14 | 権限   | `"lang": "en"` のリポジトリの仕様の PR に指摘が残っている | 管理者でない人が `/spec-dismiss F1 理由` とコメントする | 言語によらず数えず、指摘は残る | 単体 |
 | LANG-15 | 正常   | 準備のないリポジトリ | `/dev-rules:init` を実行する | 言語を聞かれ、選んだ言語の `"lang"`、AGENTS.md、仕様の雛形が置かれる | 手動 |
