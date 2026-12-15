@@ -97,7 +97,7 @@
 
 ### 言語
 
-- 手元のレビュー（`--local`）の表示と、全体レビューの定期実行が立てる issue も、language.md の「言語で変わるもの」と同じく `.dev-rules.json` の `"lang"` に従う。
+- 手元のレビュー（`--local`）の表示、全体レビューの定期実行が立てる issue、spec/ のブランチの push を止める lefthook のメッセージも、language.md の「言語で変わるもの」と同じく `.dev-rules.json` の `"lang"` に従う。
 
 ### ブランチ保護
 
