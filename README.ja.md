@@ -1,6 +1,8 @@
 # dev-rules
 
-開発の規約（[rules.md](rules.md)）と、それを守らせる Claude Code プラグイン、CI の再利用ワークフロー。
+[English](README.md) | 日本語
+
+開発の規約（[rules.ja.md](rules.ja.md)）と、それを守らせる Claude Code プラグイン、CI の再利用ワークフロー。
 
 ## 使い方
 
@@ -50,7 +52,7 @@ Claude Code で `/dev-rules:init` を実行します。準備がまだのリポ�
 
 `.dev-rules.json` に `"spec": true` があるリポジトリでは、仕様を先にマージし、実装はそのあとに作ります。
 
-1. 仕様は `docs/specs/` に1機能1ファイルで書く（雛形は [templates/docs/specs/_template.md](templates/docs/specs/_template.md)）。`- 状態:` は 草案・合意・実装済み のどれか。`- 関わる仕様:` に、前提にしている仕様や影響を与える仕様のファイル名を並べる（ない時は「なし」）。
+1. 仕様は `docs/specs/` に1機能1ファイルで書く（雛形は [templates/docs/specs/_template.ja.md](templates/docs/specs/_template.ja.md)）。`- 状態:` は 草案・合意・実装済み のどれか。`- 関わる仕様:` に、前提にしている仕様や影響を与える仕様のファイル名を並べる（ない時は「なし」）。
 2. 仕様の PR は `spec/issue番号-名前` のブランチで出す。変えてよいのは `docs/specs`、`docs/domain`、`docs/adr`、`docs/glossary.md` だけ。変えた仕様は「合意」にする。関わる仕様は一緒に直すか、PR の本文に `影響なし: ファイル名 理由` と書く。人がマージする。
 3. 実装の PR では仕様を書き換えない。受け入れ条件の ID（`BOOK-01` など）をテストの名前に入れる。状態を「実装済み」にすると、自動化した ID 全部にテストがないと CI が落ちる。
 

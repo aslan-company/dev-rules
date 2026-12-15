@@ -20,8 +20,8 @@ description: 新しいリポジトリ、またはまだ .dev-rules.json のな�
 5. **作業ブランチを切る。** `git switch -c chore/<issue番号>-dev-rules origin/develop`
 6. **ファイルを置く。** テンプレートから次をコピーする。すでにあるファイルは上書きせず、足りない部分だけを足す。
    - `.dev-rules.json`（ブランチ名を変えたい時だけ中身を変える。`"spec": true` で仕様ファーストの確認が入る。仕様の置き場所を変える時は `"spec": {"dir": "...", "paths": [...]}`）
-   - `docs/specs/_template.md`（仕様の雛形。仕様の書き方は dev-rules の README の「仕様ファースト」）
-   - `AGENTS.md`（「このリポジトリのこと」はリポジトリに合わせて埋める）と `CLAUDE.md`
+   - `docs/specs/_template.md`（仕様の雛形。仕様の書き方は dev-rules の README の「仕様ファースト」。日本語のチームなら `_template.ja.md` を `docs/specs/_template.md` としてコピーする）
+   - `AGENTS.md`（「このリポジトリのこと」はリポジトリに合わせて埋める）と `CLAUDE.md`。日本語のチームなら `AGENTS.ja.md` を `AGENTS.md` としてコピーする
    - `.claude/settings.json` の `extraKnownMarketplaces` と `enabledPlugins`
    - `.github/workflows/pr-rules.yml` と `.github/workflows/spec-review.yml`。spec-review は Claude Code をサブスクで動かす。人に、手元で `claude setup-token` を実行して出たトークンを、リポジトリの Settings → Secrets and variables → Actions に `CLAUDE_CODE_OAUTH_TOKEN` として登録してもらう（Claude はトークンに触れない）。
    - `lefthook.yml` の2つのジョブと `.lefthook/pre-push/protect-branches.sh`。trunk と release の名前を変えたなら、スクリプトのブランチ名も合わせる。lefthook がなければ `brew install lefthook gitleaks` を人に頼み、入ったら `lefthook install` する。

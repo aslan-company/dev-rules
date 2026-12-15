@@ -1,6 +1,6 @@
 # AGENTS.md
 
-このリポジトリは [dev-rules](https://github.com/aslan-company/dev-rules) の規約で開発します。規約の本文は dev-rules の rules.md にあり、Claude Code のプラグインが会話の始めに読み込み、破る操作をその場で止めます。人が使うツールでも同じ規約を守ってください。
+このリポジトリは [dev-rules](https://github.com/aslan-company/dev-rules) の規約で開発します。規約の本文は dev-rules の rules.md にあり、Claude Code のプラグインが会話の始めに読み込み、破る操作をその場で止めます。人が使うツールでも同じ規約を守ってください。英語版: [AGENTS.md](AGENTS.md)。
 
 要点:
 
@@ -14,4 +14,5 @@
 ## このリポジトリのこと
 
 - テスト: `node --test`、検証: `claude plugin validate .`
-- フックの本体は scripts/、規約の本文は rules.md、新しいリポジトリに置くものは templates/。
+- フックの本体は scripts/、規約の本文は rules.md（日本語版は rules.ja.md）、新しいリポジトリに置くものは templates/。
+- 文書は英語が本体で、日本語版を同じ場所に `名前.ja.md` で置く。文書を変える時は両方を直す。仕様の書式の言葉（`- 状態:`、`## 受け入れ条件` など）と scripts/ のメッセージは日本語のまま。
