@@ -48,7 +48,7 @@
 | 種別 正常・異常・境界値・権限 | Normal・Error・Boundary・Permission |
 | テスト E2E・API・単体・手動 | E2E・API・Unit・Manual |
 | `影響なし: ファイル名 理由` | `No impact: file-name reason` |
-| `矛盾の確認: #issue番号 理由`（実装の PR の本文、spec-review.md） | `Conflict acknowledged: #number reason` |
+| `矛盾の確認: #issue番号 理由`（実装の PR の本文。確かめる関門と受け入れ条件は issue #21 の仕様） | `Conflict acknowledged: #number reason` |
 
 - 1 つの仕様は 1 つの組で書く。仕様の組は `- 状態:` か `- Status:` のどちらがあるかで決まり、ほかの言葉がその組と違えば書式の誤りにする。どちらもなければ、今の「状態がない」誤りと同じに扱う。
 - 状態の移り変わりは意味で比べる。実装の PR で変えてよいのは、合意から実装済み（Agreed から Implemented）だけ。仕様の組を日本語から英語に変えるのは仕様の書き換えなので、仕様の PR で行う。
@@ -86,7 +86,6 @@
 | LANG-15 | 正常   | 準備のないリポジトリ | `/dev-rules:init` を実行する | 言語を聞かれ、選んだ言語の `"lang"`、AGENTS.md、仕様の雛形が置かれる | 手動 |
 | LANG-16 | 正常 | `"lang": "ja"` のリポジトリの spec/ のブランチ | 手元の仕様のレビュー（`--local`）を走らせる | 結果の表示と指摘が日本語 | 単体 |
 | LANG-17 | 正常 | `"lang": "ja"` のリポジトリ | 全体レビューの定期実行が issue を立てる | issue の見出しと指摘が日本語 | 単体 |
-| LANG-18 | 正常 | `"lang": "ja"` のリポジトリで、`spec-conflict` の issue に名前の出た仕様の実装の PR | 本文に `Conflict acknowledged: #番号 reason` を書く | 通る | 単体 |
 
 ## テストデータ
 
