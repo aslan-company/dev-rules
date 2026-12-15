@@ -13,7 +13,9 @@ function specText({ state = "合意", prefix = "BOOK", related = "なし", rows 
   return `# x\n\n- 状態: ${state}\n- 版: v1\n- 接頭辞: ${prefix}\n${relatedLine}\n## 受け入れ条件\n\n| ID | 種別 | 前提条件 | 操作 | 期待結果 | テスト |\n| -- | -- | -- | -- | -- | -- |\n${table}\n\n## テストデータ\n\nなし\n\n## 非機能の条件\n\nなし\n`;
 }
 
-const spec = (name, opts) => parseSpec({ path: `docs/specs/${name}`, text: specText(opts) });
+// These specs are in the Japanese keyword set and the messages are checked in Japanese.
+const JA = "ja";
+const spec = (name, opts) => parseSpec({ path: `docs/specs/${name}`, text: specText(opts) }, JA);
 const messages = (findings) => findings.filter((f) => f.level === "error").map((f) => `${f.path}: ${f.message}`);
 const settings = SPEC_DEFAULTS;
 
@@ -30,37 +32,37 @@ describe("spec form", () => {
   });
   test("a related spec that does not exist, or the spec itself, is an error", () => {
     const specs = [spec("booking.md", { related: "nothing.md" }), spec("messages.md", { prefix: "MSG", related: "messages.md" })];
-    const errors = messages(lintSpecs(specs, []));
+    const errors = messages(lintSpecs(specs, [], JA));
     assert.ok(errors.some((e) => e.includes("nothing.md という仕様がありません")));
     assert.ok(errors.some((e) => e.includes("自分自身")));
   });
   test("an unreadable table is reported once and does not stop the other specs", () => {
-    const broken = parseSpec({ path: "docs/specs/a.md", text: "- 状態: 合意\n- 版: v1\n- 接頭辞: A\n- 関わる仕様: なし\n## 受け入れ条件\n\n| x |\n" });
-    const errors = messages(lintSpecs([broken, spec("booking.md")], []));
+    const broken = parseSpec({ path: "docs/specs/a.md", text: "- 状態: 合意\n- 版: v1\n- 接頭辞: A\n- 関わる仕様: なし\n## 受け入れ条件\n\n| x |\n" }, JA);
+    const errors = messages(lintSpecs([broken, spec("booking.md")], [], JA));
     assert.equal(errors.filter((e) => e.includes("表の列")).length, 1);
     assert.ok(!errors.some((e) => e.startsWith("docs/specs/booking.md")));
   });
   test("an implemented spec needs a test for every automated ID; an agreed one only warns", () => {
     const tests = [{ path: "e2e/book.spec.ts", text: "test('BOOK-01 books', ...)" }];
-    assert.deepEqual(messages(lintSpecs([spec("booking.md", { state: "実装済み" })], tests)), [
+    assert.deepEqual(messages(lintSpecs([spec("booking.md", { state: "実装済み" })], tests, JA)), [
       "docs/specs/booking.md: BOOK-02: この ID を名前に持つテストがありません",
     ]);
-    const agreed = lintSpecs([spec("booking.md")], tests);
+    const agreed = lintSpecs([spec("booking.md")], tests, JA);
     assert.deepEqual(messages(agreed), []);
     assert.equal(agreed.filter((f) => f.level === "warning").length, 1);
   });
   test("a test naming a dropped ID only warns, so a spec PR can drop it before the test goes", () => {
-    const findings = lintSpecs([spec("booking.md")], [{ path: "e2e/x.spec.ts", text: "test('BOOK-09 x')" }]);
+    const findings = lintSpecs([spec("booking.md")], [{ path: "e2e/x.spec.ts", text: "test('BOOK-09 x')" }], JA);
     assert.deepEqual(messages(findings), []);
     assert.ok(findings.some((f) => f.level === "warning" && f.message.includes("BOOK-09")));
   });
   test("tokens that look like IDs but use no spec's prefix are ignored", () => {
-    const findings = lintSpecs([spec("booking.md")], [{ path: "e2e/x.spec.ts", text: "UTF-16 JP-13 BOOK-01 BOOK-02" }]);
+    const findings = lintSpecs([spec("booking.md")], [{ path: "e2e/x.spec.ts", text: "UTF-16 JP-13 BOOK-01 BOOK-02" }], JA);
     assert.deepEqual(findings, []);
   });
   test("a prefix with regex characters is reported, not thrown", () => {
     const odd = spec("booking.md", { prefix: "BOOK)" });
-    assert.ok(messages(lintSpecs([odd], [])).some((e) => e.includes("接頭辞")));
+    assert.ok(messages(lintSpecs([odd], [], JA)).some((e) => e.includes("接頭辞")));
   });
 });
 
@@ -85,7 +87,7 @@ describe("spec pull request", () => {
   const specs = [spec("booking.md", { related: "messages.md" }), spec("messages.md", { prefix: "MSG" })];
   const change = (path) => ({ path, before: "", after: "" });
   const check = (changed, { body = "", specsAfter = specs, specsBefore = [] } = {}) =>
-    messages(checkPullRequest({ kind: "spec", changed, specsBefore, specsAfter, body, spec: settings }));
+    messages(checkPullRequest({ kind: "spec", changed, specsBefore, specsAfter, body, spec: settings, lang: JA }));
 
   test("code or tests in a spec pull request are an error", () => {
     const errors = check([change("docs/specs/booking.md"), change("docs/specs/messages.md"), change("server/booking.go"), change("e2e/book.spec.ts")]);
@@ -123,7 +125,7 @@ describe("spec pull request", () => {
 
 describe("work pull request", () => {
   const before = specText();
-  const check = (changed) => messages(checkPullRequest({ kind: "work", changed, specsAfter: [], body: "", spec: settings }));
+  const check = (changed) => messages(checkPullRequest({ kind: "work", changed, specsAfter: [], body: "", spec: settings, lang: JA }));
   const file = (b, a) => ({ path: "docs/specs/booking.md", before: b, after: a });
 
   test("code changes alone pass", () => {
@@ -167,7 +169,7 @@ describe("config", () => {
     assert.equal(parseConfig('{"spec": {"dir": "docs/specs/"}}', "x").spec.dir, "docs/specs");
   });
   test("a malformed spec setting is reported", () => {
-    assert.throws(() => parseConfig('{"spec": {"paths": "docs"}}', "x"), /spec は/);
+    assert.throws(() => parseConfig('{"spec": {"paths": "docs"}}', "x"), /spec has dir/);
   });
   test("spec is a branch type", () => {
     assert.ok(branchPattern(DEFAULTS).test("spec/12-booking"));

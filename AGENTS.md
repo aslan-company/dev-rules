@@ -13,4 +13,4 @@ Key points:
 
 - Tests: `node --test`. Validation: `claude plugin validate .`
 - Hook code is in scripts/, the rules text is in rules.md (Japanese: rules.ja.md), and files to place in new repositories are in templates/.
-- Each document has a Japanese version next to it as `name.ja.md`. When you change a document, update both. Keep the spec format keywords (`- 状態:`, `## 受け入れ条件`, and so on) and the messages in scripts/ in Japanese.
+- Each document has a Japanese version next to it as `name.ja.md`. When you change a document, update both. Messages in scripts/ live in scripts/lib/messages.mjs, in English and Japanese; add every new message in both.

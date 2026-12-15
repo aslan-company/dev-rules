@@ -2,6 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { branchPattern, CONFIG_FILE, protectedBranches } from "./repo.mjs";
+import { say } from "./messages.mjs";
 import { dismissesFinding } from "./review.mjs";
 import { commands, flagValue, ghInvocation, gitInvocation, hasFlag, hasShortFlag, positionals } from "./shell.mjs";
 
@@ -47,9 +48,6 @@ function readText(cwd, path) {
     return undefined;
   }
 }
-
-const DISMISS_REASON =
-  "/spec-dismiss で仕様の指摘を外せるのは人だけです。指摘が誤りだと思う時は、理由を添えて人に頼んでください。指摘が正しい時は仕様を直してください。";
 
 // Claude posts with the person's GitHub login, so CI cannot tell who wrote a dismissal. Stop it at the source:
 // a command or other tool call (a GitHub or browser tool) whose input carries one, or a command naming a file that does.
@@ -108,71 +106,63 @@ const bashRules = [
   {
     id: "no-skipping-hooks",
     appliesTo: ["unmanaged", "managed"],
-    check({ cmd, git }) {
-      if (["0", "false"].includes(cmd.env.LEFTHOOK) || cmd.env.LEFTHOOK_EXCLUDE !== undefined) {
-        return "LEFTHOOK=0 や LEFTHOOK_EXCLUDE で git フックを飛ばさないでください。フックが落ちたら、原因を直してからやり直してください。";
-      }
+    check({ cmd, git, m }) {
+      if (["0", "false"].includes(cmd.env.LEFTHOOK) || cmd.env.LEFTHOOK_EXCLUDE !== undefined) return m.skipHooksEnv();
       if (!git) return null;
       if (git.config.some((c) => c.startsWith("core.hooksPath")) || (git.sub === "config" && git.args.includes("core.hooksPath"))) {
-        return "core.hooksPath を変えて git フックを飛ばさないでください。";
+        return m.hooksPath();
       }
       const skipped =
         (git.sub === "commit" && (hasFlag(git.args, ["--no-verify"]) || hasShortFlag(git.args, "n"))) ||
         (git.sub === "push" && hasFlag(git.args, ["--no-verify"]));
-      if (skipped) {
-        return "--no-verify で git フック（リントやテスト）を飛ばさないでください。フックが落ちたら、原因を直してからやり直してください。";
-      }
-      return null;
+      return skipped ? m.noVerify() : null;
     },
   },
   {
     id: "no-secret-files",
     appliesTo: ["unmanaged", "managed"],
-    check({ git, listAdded }) {
+    check({ git, listAdded, m }) {
       if (git?.sub !== "add") return null;
-      if (hasFlag(git.args, ["-f", "--force"])) {
-        return "git add -f は .gitignore を無視するので使わないでください。鍵や .env がコミットに入るおそれがあります。";
-      }
+      if (hasFlag(git.args, ["-f", "--force"])) return m.addForce();
       const named = positionals(git.args, ["--chmod", "--pathspec-from-file"]);
       const secret = named.find(isSecretFile) ?? listAdded(git.cwd, git.args).find(isSecretFile);
-      if (secret) return `${secret} は鍵や秘密情報が入るファイルなので、コミットに入れないでください。.gitignore に足してください。`;
-      return null;
+      return secret ? m.secretFile(secret) : null;
     },
   },
   {
     id: "no-commit-on-protected-branch",
     appliesTo: ["managed"],
-    check({ git, repo }) {
+    check({ git, repo, m }) {
       if (git?.sub !== "commit") return null;
       if (!protectedBranches(repo.config).includes(repo.branch)) return null;
-      return `${repo.branch} の上で直接コミットしないでください。issue を立て、${repo.config.trunk} から作業ブランチを切ってください（例: git switch -c feat/12-short-name origin/${repo.config.trunk}）。`;
+      return m.commitOnProtected(repo.branch, repo.config.trunk);
     },
   },
   {
     id: "no-push-to-protected-branch",
     appliesTo: ["managed"],
-    check({ git, repo }) {
+    check({ git, repo, m }) {
       if (git?.sub !== "push") return null;
       const blocked = protectedBranches(repo.config);
       const hit = pushDestinations(git.args, repo.branch).find((d) => d === "*" || blocked.includes(d));
       if (!hit) return null;
-      return `${hit === "*" ? "すべてのブランチ" : hit} へ直接 push しないでください。作業ブランチを push し、${repo.config.trunk} への PR にしてください。`;
+      return m.pushToProtected(hit === "*" ? undefined : hit, repo.config.trunk);
     },
   },
   {
     id: "branch-from-issue-and-trunk",
     appliesTo: ["managed"],
-    check({ git, repo }) {
+    check({ git, repo, m }) {
       if (!git) return null;
       const created = branchCreation(git);
       if (!created) return null;
       const { trunk } = repo.config;
       if (!branchPattern(repo.config).test(created.name)) {
-        return `ブランチ名 ${created.name} は「種類/issue番号-短い名前」にしてください（例: feat/12-login-form）。種類は ${repo.config.branchTypes.join(", ")} のどれかです。issue がなければ先に gh issue create で立ててください。`;
+        return m.branchName(created.name, repo.config.branchTypes);
       }
       const start = created.start === undefined || created.start === "HEAD" ? repo.branch : created.start;
       if (![trunk, `origin/${trunk}`].includes(start)) {
-        return `作業ブランチは ${trunk} から切ってください（例: git fetch origin && git switch -c ${created.name} origin/${trunk}）。`;
+        return m.branchStart(trunk, created.name);
       }
       return null;
     },
@@ -180,19 +170,15 @@ const bashRules = [
   {
     id: "pull-request-into-trunk-with-issue",
     appliesTo: ["managed"],
-    check({ cmd, repo }) {
+    check({ cmd, repo, m }) {
       const gh = ghInvocation(cmd);
       if (gh?.group !== "pr" || gh.action !== "create") return null;
       const { trunk, release } = repo.config;
       const base = flagValue(gh.args, ["--base", "-B"]);
       const head = flagValue(gh.args, ["--head", "-H"]) ?? repo.branch;
       const isRelease = base === release && head === trunk;
-      if (base !== trunk && !isRelease) {
-        return `PR の行き先は --base ${trunk} にしてください。${release} へは ${trunk} からのリリースの PR だけです。`;
-      }
-      if (!isRelease && !branchPattern(repo.config).test(head ?? "")) {
-        return `PR のブランチ ${head} は「種類/issue番号-短い名前」にしてください。`;
-      }
+      if (base !== trunk && !isRelease) return m.prBase(trunk, release);
+      if (!isRelease && !branchPattern(repo.config).test(head ?? "")) return m.prBranch(head);
       let body = flagValue(gh.args, ["--body", "-b"]);
       const bodyFile = flagValue(gh.args, ["--body-file", "-F"]);
       if (body === undefined && bodyFile === "-") body = cmd.stdin;
@@ -203,55 +189,40 @@ const bashRules = [
           body = undefined;
         }
       }
-      if (body === undefined || !ISSUE_REFERENCE.test(body)) {
-        return "PR の本文に、この作業の issue を「Closes #番号」で書いてください（リリースや途中の分割なら「Refs #番号」）。本文は --body か --body-file <ファイル> で渡してください。issue がなければ先に立ててください。";
-      }
-      return null;
+      return body === undefined || !ISSUE_REFERENCE.test(body) ? m.prIssueRef() : null;
     },
   },
   {
     id: "merge-only-green-with-merge-commit",
     appliesTo: ["managed"],
-    check({ cmd, repo, lookupPullRequest }) {
+    check({ cmd, repo, lookupPullRequest, m }) {
       const gh = ghInvocation(cmd);
       if (gh?.group !== "pr" || gh.action !== "merge") return null;
-      if (hasFlag(gh.args, ["--squash", "-s", "--rebase", "-r"])) {
-        return "マージはマージコミットだけです。--merge を使ってください。";
-      }
-      if (hasFlag(gh.args, ["--admin", "--auto"])) {
-        return "--admin と --auto は使わないでください。CI が緑になったのを確かめてからマージしてください。";
-      }
+      if (hasFlag(gh.args, ["--squash", "-s", "--rebase", "-r"])) return m.mergeCommitOnly();
+      if (hasFlag(gh.args, ["--admin", "--auto"])) return m.noAdminAuto();
       const valueFlags = ["--body", "-b", "--body-file", "-F", "--subject", "-t", "--match-head-commit", "--author-email", "-A", "--repo", "-R"];
       const target = positionals(gh.args, valueFlags)[0];
       const pr = lookupPullRequest(target, flagValue(gh.args, ["--repo", "-R"]), cmd.cwd);
-      if (!pr) return "マージする PR の状態を読めませんでした。gh pr view で行き先と CI を確かめてから、もう一度試してください。";
-      if (pr.baseRefName === repo.config.release) {
-        return `${repo.config.release} への PR（リリース）は人がマージします。Claude はマージせず、人に頼んでください。`;
-      }
-      if (repo.config.spec && pr.headRefName?.startsWith("spec/")) {
-        return "仕様の PR は人がマージします（マージが仕様の合意になるため）。Claude はマージせず、人に頼んでください。";
-      }
+      if (!pr) return m.prUnreadable();
+      if (pr.baseRefName === repo.config.release) return m.releaseByHuman(repo.config.release);
+      if (repo.config.spec && pr.headRefName?.startsWith("spec/")) return m.specByHuman();
       const checks = pr.statusCheckRollup ?? [];
-      if (checks.length === 0) return "この PR の CI がまだ動いていません。CI が緑になってからマージしてください。";
+      if (checks.length === 0) return m.ciNotRun();
       const notGreen = checks.filter((c) => !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion || c.state));
-      if (notGreen.length > 0) {
-        const names = notGreen.map((c) => c.name ?? c.context).join("、");
-        return `CI が緑ではありません（${names}）。gh pr checks で確かめ、全部緑になってからマージしてください。`;
-      }
-      return null;
+      return notGreen.length > 0 ? m.ciNotGreen(notGreen.map((c) => c.name ?? c.context)) : null;
     },
   },
 ];
 
-function keepRulesOn(input) {
+function keepRulesOn(input, m) {
   const path = input.file_path ?? input.notebook_path ?? "";
   if (!isSettingsFile(path) && resolve(path) !== resolve(homedir(), ".claude/settings.json")) return null;
   const text = [input.content, input.new_string, ...(input.edits ?? []).map((e) => e.new_string)].join("\n");
   if (/"disableAllHooks"\s*:\s*true/.test(text) || /"dev-rules@[\w-]+"\s*:\s*false/.test(text)) {
-    return "規約のフックを切る設定は書かないでください。規約を変えたい時は dev-rules リポジトリに PR を出してください。";
+    return m.keepHooks();
   }
   if (basename(path) === CONFIG_FILE && /"potetoMode"\s*:\s*false/.test(text)) {
-    return "potetoMode を切らないでください。変えたい時は人に相談してください。";
+    return m.potetoOff();
   }
   return null;
 }
@@ -261,14 +232,14 @@ function potetoRule({ event, repo, readTranscript }) {
   if (event.agent_id) return null;
   const transcript = readTranscript(event.transcript_path);
   if (transcript !== null && POTETO_LOADED.some((p) => p.test(transcript))) return null;
-  return "このリポジトリでは、作業の前に poteto-mode スキルを読み込み、その手順書（playbook）に沿って進める決まりです。Skill ツールで poteto-mode を呼んでから、もう一度試してください。";
+  return say(repo.config.lang).poteto();
 }
 
 function brokenRepoRule({ cmd, git, repo }) {
   const gh = ghInvocation(cmd);
   const publishes = ["commit", "push", "merge"].includes(git?.sub) || (gh?.group === "pr" && ["create", "merge"].includes(gh.action));
   if (!publishes) return null;
-  return `${repo.error}。${CONFIG_FILE} を直すまで、commit、push、PR の作成とマージはできません。`;
+  return say("en").brokenRepo(repo.error, CONFIG_FILE);
 }
 
 export function decide(event, { readRepo: read, lookupPullRequest, readTranscript, listAdded = () => [] }) {
@@ -281,13 +252,16 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
   };
   const tool = event.tool_name;
   const input = event.tool_input ?? {};
-  if (dismissalIn(tool, input, event.cwd)) return { rule: "no-dismissing-spec-findings", reason: DISMISS_REASON };
+  const langOf = (repo) => repo.config?.lang ?? "en";
+  if (dismissalIn(tool, input, event.cwd)) {
+    return { rule: "no-dismissing-spec-findings", reason: say(langOf(readRepo(event.cwd))).dismiss() };
+  }
 
   if (EDIT_TOOLS.has(tool)) {
-    const reason = keepRulesOn(input);
-    if (reason) return { rule: "keep-rules-on", reason };
     const path = input.file_path ?? input.notebook_path;
     const fileRepo = readRepo(path ? dirname(resolve(event.cwd, path)) : event.cwd);
+    const reason = keepRulesOn(input, say(langOf(fileRepo)));
+    if (reason) return { rule: "keep-rules-on", reason };
     const poteto = potetoRule({ event, repo: fileRepo, readTranscript });
     return poteto ? { rule: "poteto-mode-first", reason: poteto } : null;
   }
@@ -308,7 +282,7 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
     }
     for (const rule of bashRules) {
       if (!rule.appliesTo.includes(repo.state)) continue;
-      const reason = rule.check({ cmd, git, repo, lookupPullRequest, listAdded });
+      const reason = rule.check({ cmd, git, repo, lookupPullRequest, listAdded, m: say(langOf(repo)) });
       if (reason) return { rule: rule.id, reason };
     }
     if (git?.sub === "commit") {

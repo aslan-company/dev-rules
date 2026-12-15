@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { LANGS, say } from "./messages.mjs";
 
 export const CONFIG_FILE = ".dev-rules.json";
 
@@ -9,6 +10,7 @@ export const DEFAULTS = {
   release: "main",
   branchTypes: ["spec", "feat", "fix", "docs", "ci", "chore", "refactor", "test", "perf", "build", "revert"],
   potetoMode: true,
+  lang: "en",
   spec: null,
 };
 
@@ -28,12 +30,14 @@ function git(cwd, args) {
   }
 }
 
+// where names the file in a message, such as ".dev-rules.json (origin/develop)".
+// Messages follow the file's own lang when it is valid, and English otherwise.
 export function parseConfig(text, where) {
   let raw;
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    throw new Error(`${where} を JSON として読めません: ${error.message}`);
+    throw new Error(say("en").badJson(where, error.message));
   }
   const config = { ...DEFAULTS, ...raw };
   config.spec = raw?.spec ? { ...SPEC_DEFAULTS, ...raw.spec } : null;
@@ -41,17 +45,14 @@ export function parseConfig(text, where) {
   const spec = config.spec;
   const strings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
   const ok =
+    LANGS.includes(config.lang) &&
     typeof config.trunk === "string" &&
     typeof config.release === "string" &&
     Array.isArray(config.branchTypes) &&
     config.branchTypes.every((t) => typeof t === "string" && /^[a-z]+$/.test(t)) &&
     typeof config.potetoMode === "boolean" &&
     (spec === null || (typeof spec.dir === "string" && strings(spec.paths) && strings(spec.testDirs) && typeof spec.testFile === "string"));
-  if (!ok) {
-    throw new Error(
-      `${where} の形が違います（trunk と release は文字列、branchTypes は小文字の英字の配列、potetoMode は true か false、spec は dir・testFile が文字列で paths・testDirs が文字列の配列）`,
-    );
-  }
+  if (!ok) throw new Error(say(LANGS.includes(config.lang) ? config.lang : "en").badShape(where));
   return config;
 }
 
@@ -70,7 +71,7 @@ export function readRepo(path) {
   }
   for (const ref of ["origin/HEAD", "origin/develop", "origin/main"]) {
     const text = git(root, ["show", `${ref}:${CONFIG_FILE}`]);
-    if (text !== null) return { state: "managed", root, branch, config: parseConfig(text, `${ref} の ${CONFIG_FILE}`) };
+    if (text !== null) return { state: "managed", root, branch, config: parseConfig(text, `${CONFIG_FILE} (${ref})`) };
   }
   return { state: "unmanaged", root, branch };
 }
