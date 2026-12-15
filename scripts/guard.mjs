@@ -49,5 +49,5 @@ try {
   const verdict = decide(event, { readRepo, lookupPullRequest, readTranscript, listAdded });
   if (verdict) deny(`[dev-rules: ${verdict.rule}] ${verdict.reason}`);
 } catch (error) {
-  deny(`[dev-rules] 規約の確認ができませんでした（${error.message}）。原因を直してから、もう一度試してください。`);
+  deny(`[dev-rules] Could not check the rules (${error.message}). Fix the cause, then try again.`);
 }

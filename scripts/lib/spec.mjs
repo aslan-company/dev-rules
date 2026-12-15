@@ -1,13 +1,52 @@
 // Specs are markdown files with a few "- key: value" lines and an acceptance table.
 // This module parses them, checks their form, and checks what a pull request may change.
+// A spec is written in the Japanese or the English keyword set; values are kept in a language-neutral form.
 import { basename, dirname } from "node:path";
+import { say } from "./messages.mjs";
 
-export const COLUMNS = ["ID", "種別", "前提条件", "操作", "期待結果", "テスト"];
-export const KINDS = ["正常", "異常", "境界値", "権限"];
-export const METHODS = ["E2E", "API", "単体", "手動"];
-export const STATES = ["草案", "合意", "実装済み"];
-const NO_RELATED = "なし";
-const NO_IMPACT = /^[ \t]*[-*]?[ \t]*影響なし[:：][ \t]*([^\s（(]+\.md)[ \t]*[（(]?[ \t]*(\S[^\n]*)$/gm;
+const STATE = { draft: "draft", agreed: "agreed", implemented: "implemented" };
+
+export const VOCAB = {
+  ja: {
+    name: "日本語",
+    status: "状態",
+    version: "版",
+    prefix: "接頭辞",
+    related: "関わる仕様",
+    none: "なし",
+    acceptance: "受け入れ条件",
+    testData: "テストデータ",
+    nonFunctional: "非機能の条件",
+    columns: ["ID", "種別", "前提条件", "操作", "期待結果", "テスト"],
+    stateName: { draft: "草案", agreed: "合意", implemented: "実装済み" },
+    kindName: { normal: "正常", error: "異常", boundary: "境界値", permission: "権限" },
+    methodName: { e2e: "E2E", api: "API", unit: "単体", manual: "手動" },
+  },
+  en: {
+    name: "English",
+    status: "Status",
+    version: "Version",
+    prefix: "Prefix",
+    related: "Related specs",
+    none: "None",
+    acceptance: "Acceptance criteria",
+    testData: "Test data",
+    nonFunctional: "Non-functional requirements",
+    columns: ["ID", "Kind", "Precondition", "Action", "Expected result", "Test"],
+    stateName: { draft: "Draft", agreed: "Agreed", implemented: "Implemented" },
+    kindName: { normal: "Normal", error: "Error", boundary: "Boundary", permission: "Permission" },
+    methodName: { e2e: "E2E", api: "API", unit: "Unit", manual: "Manual" },
+  },
+};
+const invert = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
+for (const v of Object.values(VOCAB)) {
+  v.states = Object.values(v.stateName);
+  v.stateOf = invert(v.stateName);
+  v.kinds = invert(v.kindName);
+  v.methods = invert(v.methodName);
+}
+
+const NO_IMPACT = /^[ \t]*[-*]?[ \t]*(?:影響なし|No impact)[:：][ \t]*([^\s（(]+\.md)[ \t]*[（(]?[ \t]*(\S[^\n]*)$/gim;
 
 function section(text, heading) {
   const lines = text.split("\n");
@@ -31,52 +70,75 @@ function cells(line) {
     .map((c) => c.trim());
 }
 
-export function parseSpec({ path, text }) {
+// The keyword set of a spec: the one whose status line it has. Without one, the repository's language.
+function vocabOf(text, lang) {
+  if (meta(text, VOCAB.en.status) !== undefined) return "en";
+  if (meta(text, VOCAB.ja.status) !== undefined) return "ja";
+  return lang in VOCAB ? lang : "en";
+}
+
+function stateOf(text, lang = "en") {
+  const v = VOCAB[vocabOf(text, lang)];
+  return { text: meta(text, v.status), value: v.stateOf[meta(text, v.status)], v };
+}
+
+export function parseSpec({ path, text }, lang = "en") {
+  const m = say(lang);
   const errors = [];
-  const state = meta(text, "状態");
-  const prefix = meta(text, "接頭辞");
-  const version = meta(text, "版");
-  const relatedLine = meta(text, "関わる仕様");
-  if (!STATES.includes(state)) errors.push(`「- 状態:」は ${STATES.join("・")} のどれかにしてください`);
-  if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix)) errors.push("「- 接頭辞:」に英大文字の接頭辞を書いてください");
-  if (!version) errors.push("「- 版:」がありません");
-  if (relatedLine === undefined) errors.push(`「- 関わる仕様:」がありません（ない時は「${NO_RELATED}」と書く）`);
+  const set = vocabOf(text, lang);
+  const v = VOCAB[set];
+  const o = VOCAB[set === "en" ? "ja" : "en"];
+  const stateText = meta(text, v.status);
+  const state = v.stateOf[stateText];
+  const prefix = meta(text, v.prefix);
+  const version = meta(text, v.version);
+  const relatedLine = meta(text, v.related);
+  const usesOther =
+    [o.status, o.version, o.prefix, o.related].some((k) => meta(text, k) !== undefined) ||
+    [o.acceptance, o.testData, o.nonFunctional].some((h) => section(text, h) !== undefined);
+  if (meta(text, v.status) !== undefined && usesOther) errors.push(m.mixed(v, o.name));
+  if (!state) errors.push(m.badState(v));
+  if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix)) errors.push(m.badPrefix(v));
+  if (!version) errors.push(m.noVersion(v));
+  if (relatedLine === undefined) errors.push(m.noRelated(v));
   const related =
-    relatedLine === undefined || relatedLine === NO_RELATED
+    relatedLine === undefined || relatedLine === v.none
       ? []
       : relatedLine
           .split(/[,、，]/)
           .map((s) => s.trim())
           .filter(Boolean);
 
-  for (const heading of ["テストデータ", "非機能の条件"]) {
+  for (const heading of [v.testData, v.nonFunctional]) {
     const body = section(text, heading);
-    if (body === undefined) errors.push(`「## ${heading}」の見出しがありません（中身がない時は「なし」と書く）`);
-    else if (body === "") errors.push(`「## ${heading}」が空です（中身がない時は「なし」と書く）`);
+    if (body === undefined) errors.push(m.noHeading(v, heading));
+    else if (body === "") errors.push(m.emptyHeading(v, heading));
   }
 
   let rows = null;
-  const acceptance = section(text, "受け入れ条件");
+  const acceptance = section(text, v.acceptance);
   if (acceptance === undefined) {
-    errors.push("「## 受け入れ条件」の見出しがありません");
+    errors.push(m.noAcceptance(v));
   } else {
     const tableLines = acceptance.split("\n").filter((l) => l.trim().startsWith("|"));
     const header = tableLines[0] ? cells(tableLines[0]) : [];
-    if (header.join("|") !== COLUMNS.join("|")) {
-      errors.push(`受け入れ条件の表の列は「${COLUMNS.join("｜")}」にしてください`);
+    if (header.join("|") !== v.columns.join("|")) {
+      errors.push(m.badColumns(v));
     } else {
       rows = [];
       for (const line of tableLines.slice(2)) {
-        const [id = "", kind = "", , , , method = ""] = cells(line);
-        rows.push({ id, kind, methods: method.split("+").map((m) => m.trim()) });
+        const [id = "", kindText = "", , , , method = ""] = cells(line);
+        const methodTexts = method.split("+").map((t) => t.trim());
+        rows.push({ id, kindText, kind: v.kinds[kindText], methodTexts, methods: methodTexts.map((t) => v.methods[t]) });
       }
     }
   }
-  return { path, name: basename(path), state, version, prefix, related, rows, errors };
+  return { path, name: basename(path), vocab: set, state, stateText, version, prefix, related, rows, errors };
 }
 
 // Checks every spec on its own, the links between specs, and the link from each acceptance ID to a test.
-export function lintSpecs(specs, tests) {
+export function lintSpecs(specs, tests, lang = "en") {
+  const m = say(lang);
   const findings = [];
   const error = (path, message) => findings.push({ level: "error", path, message });
   const names = new Set(specs.map((s) => s.name));
@@ -88,35 +150,36 @@ export function lintSpecs(specs, tests) {
 
   for (const spec of specs) {
     for (const message of spec.errors) error(spec.path, message);
+    const v = VOCAB[spec.vocab];
     for (const other of spec.related) {
-      if (other === spec.name) error(spec.path, "「- 関わる仕様:」に自分自身が入っています");
-      else if (!names.has(other)) error(spec.path, `「- 関わる仕様:」の ${other} という仕様がありません`);
+      if (other === spec.name) error(spec.path, m.relatedSelf(v));
+      else if (!names.has(other)) error(spec.path, m.relatedMissing(v, other));
     }
     if (spec.rows === null) continue;
     for (const row of spec.rows) {
-      if (prefixes.includes(spec.prefix) && !new RegExp(`^${spec.prefix}-\\d{2}$`).test(row.id)) error(spec.path, `${row.id}: ID は ${spec.prefix}-01 の形にしてください`);
-      if (seen.has(row.id)) error(spec.path, `${row.id}: ${seen.get(row.id)} と重複しています`);
+      if (prefixes.includes(spec.prefix) && !new RegExp(`^${spec.prefix}-\\d{2}$`).test(row.id)) error(spec.path, m.badId(row.id, spec.prefix));
+      if (seen.has(row.id)) error(spec.path, m.duplicateId(row.id, seen.get(row.id)));
       seen.set(row.id, spec.path);
-      if (!KINDS.includes(row.kind)) error(spec.path, `${row.id}: 種別「${row.kind}」は ${KINDS.join("・")} のどれかにしてください`);
-      for (const m of row.methods) {
-        if (!METHODS.includes(m)) error(spec.path, `${row.id}: テスト「${m}」は ${METHODS.join("・")} のどれかにしてください`);
-      }
+      if (!row.kind) error(spec.path, m.badKind(v, row.id, row.kindText));
+      row.methods.forEach((method, i) => {
+        if (!method) error(spec.path, m.badMethod(v, row.id, row.methodTexts[i]));
+      });
     }
-    if (spec.rows.length === 0) error(spec.path, "受け入れ条件の行がありません");
-    if (!spec.rows.some((r) => r.kind === "異常" || r.kind === "境界値")) error(spec.path, "異常か境界値の行が1つ以上必要です");
-    if (!spec.rows.some((r) => r.kind === "権限")) error(spec.path, "権限の行が1つ以上必要です");
+    if (spec.rows.length === 0) error(spec.path, m.noRows());
+    if (!spec.rows.some((r) => r.kind === "error" || r.kind === "boundary")) error(spec.path, m.needErrorRow(v));
+    if (!spec.rows.some((r) => r.kind === "permission")) error(spec.path, m.needPermissionRow(v));
     for (const row of spec.rows) {
-      if (row.methods.every((m) => m === "手動") || tested.has(row.id)) continue;
+      if (row.methods.every((method) => method === "manual") || tested.has(row.id)) continue;
       findings.push({
-        level: spec.state === "実装済み" ? "error" : "warning",
+        level: spec.state === STATE.implemented ? "error" : "warning",
         path: spec.path,
-        message: `${row.id}: この ID を名前に持つテストがありません`,
+        message: m.noTest(row.id),
       });
     }
   }
   // A spec pull request may drop an ID before the implementation pull request removes its test.
   for (const [id, path] of tested) {
-    if (!seen.has(id)) findings.push({ level: "warning", path, message: `${id}: テストの名前にある ID がどの仕様にもありません` });
+    if (!seen.has(id)) findings.push({ level: "warning", path, message: m.unknownTestId(id) });
   }
   return findings;
 }
@@ -129,9 +192,12 @@ export function neighbors(specs, name) {
   return [...out];
 }
 
+// A translation such as booking.ja.md sits beside its spec and is not a spec itself.
+const TRANSLATION = /\.[a-z]{2}\.md$/;
+
 export function isSpecPath(path, dir) {
   const name = basename(path);
-  return dirname(path) === dir && name.endsWith(".md") && name !== "README.md" && !name.startsWith("_");
+  return dirname(path) === dir && name.endsWith(".md") && !TRANSLATION.test(name) && name !== "README.md" && !name.startsWith("_");
 }
 
 // "spec" changes only specs and the documents around them; "work" builds what agreed specs say; "release" ships the trunk.
@@ -145,12 +211,13 @@ function underAny(path, paths) {
 }
 
 function withoutState(text) {
-  return text.replace(/^- 状態: .*$/m, "");
+  return text.replace(new RegExp(`^- (?:${VOCAB.ja.status}|${VOCAB.en.status}): .*$`, "m"), "");
 }
 
 // changed: [{ path, before, after }], with before or after null for an added or deleted file.
 // specsBefore and specsAfter: every spec at the merge base and in the merged tree, parsed.
-export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, body, spec: settings }) {
+export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, body, spec: settings, lang = "en" }) {
+  const m = say(lang);
   const findings = [];
   const error = (path, message) => findings.push({ level: "error", path, message });
   const isSpec = (path) => isSpecPath(path, settings.dir);
@@ -160,7 +227,7 @@ export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, 
   if (kind === "spec") {
     for (const file of changed) {
       if (!underAny(file.path, settings.paths)) {
-        error(file.path, `仕様の PR で変えてよいのは ${settings.paths.join("、")} だけです。コードやテストは、仕様をマージした後の実装の PR で変えてください`);
+        error(file.path, m.specPrPaths(settings.paths));
       }
     }
     const acknowledged = new Set([...(body ?? "").matchAll(NO_IMPACT)].map((m) => m[1]));
@@ -168,11 +235,11 @@ export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, 
     for (const file of changed) {
       const spec = specsAfter.find((s) => s.path === file.path);
       if (!spec) continue;
-      if (spec.state !== "合意") error(file.path, "仕様の PR で変えた仕様は、状態を「合意」にしてください。マージが合意になります");
+      if (spec.state !== STATE.agreed) error(file.path, m.specPrAgreed(VOCAB[spec.vocab]));
       const around = new Set([...neighbors(specsBefore, spec.name), ...neighbors(specsAfter, spec.name)]);
       for (const other of around) {
         if (changedNames.has(other) || acknowledged.has(other)) continue;
-        error(file.path, `関わる仕様 ${other} を一緒に見直してください。直す必要がなければ、PR の本文に「影響なし: ${other} 理由」と書いてください`);
+        error(file.path, m.specPrRelated(other));
       }
     }
     return findings;
@@ -181,26 +248,26 @@ export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, 
   for (const file of changed) {
     if (!isSpec(file.path)) {
       if (underAny(file.path, settings.paths)) {
-        error(file.path, "仕様のまわりの文書（用語集、ドメインの説明、ADR など）も、spec/ のブランチの PR で変えてください。そこで仕様一式との突き合わせを受けます");
+        error(file.path, m.aroundSpecs());
       }
       continue;
     }
     if (file.before === null) {
-      error(file.path, "仕様の追加は spec/ のブランチの PR で行ってください");
+      error(file.path, m.specAdded());
       continue;
     }
     if (file.after === null) {
-      error(file.path, "仕様の削除は spec/ のブランチの PR で行ってください");
+      error(file.path, m.specDeleted());
       continue;
     }
     if (withoutState(file.before) !== withoutState(file.after)) {
-      error(file.path, "実装の PR では仕様を書き換えられません（変えてよいのは状態を「実装済み」にすることだけ）。仕様が実装と合わない時は、実装を止めて spec/ のブランチで仕様を直してください");
+      error(file.path, m.specRewritten());
       continue;
     }
-    const from = meta(file.before, "状態");
-    const to = meta(file.after, "状態");
-    if (from !== to && !(from === "合意" && to === "実装済み")) {
-      error(file.path, `実装の PR で変えてよい状態は「合意」から「実装済み」だけです（今は「${from}」から「${to}」）`);
+    const from = stateOf(file.before, lang);
+    const to = stateOf(file.after, lang);
+    if (from.text !== to.text && !(from.value === STATE.agreed && to.value === STATE.implemented)) {
+      error(file.path, m.badTransition(from.text, to.text, from.v));
     }
   }
   return findings;

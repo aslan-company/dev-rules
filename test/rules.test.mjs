@@ -140,7 +140,7 @@ describe("merging", () => {
   });
   test("spec PR is left to a person, since merging it is the agreement", () => {
     const spec = { ...green, headRefName: "spec/30-booking" };
-    const config = { ...DEFAULTS, spec: SPEC_DEFAULTS };
+    const config = { ...DEFAULTS, lang: "ja", spec: SPEC_DEFAULTS };
     assert.match(bash("gh pr merge 30 --merge", { pr: spec, config }).reason, /仕様の PR は人が/);
     assert.equal(bash("gh pr merge 30 --merge", { pr: spec }), null);
   });
