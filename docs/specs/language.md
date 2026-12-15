@@ -1,9 +1,9 @@
 # 英語と日本語の両方で使う
 
-- 状態: 実装済み
-- 版: v1
+- 状態: 合意
+- 版: v2
 - 接頭辞: LANG
-- 関わる仕様: なし
+- 関わる仕様: spec-review.md
 
 ## 目的
 
@@ -23,12 +23,14 @@
 - Claude Code のフックが出す理由とお知らせ（会話の始めのお知らせ、操作を止める理由）。
 - CI の「PR の規約」「仕様の規約」が出すメッセージと、手元の spec-check の出力。
 - 仕様の整合チェック（AI）の PR コメントの見出しと定型文、AI に書かせる指摘の言語。
+- 手元の仕様のレビュー（`--local`）の表示と、全体レビューの定期実行が立てる issue、spec/ のブランチの push を止める lefthook のメッセージ（spec-review.md）。
 - 会話の始めに Claude に渡す規約: `"en"` は rules.md（仕様ファーストなら rules-spec.md も）、`"ja"` は rules.ja.md（rules-spec.ja.md も）。規約に差し込む仕様の場所は、`"en"` は「, 」、`"ja"` は「、」でつなぐ。
 
 ### 言語で変わらないもの
 
-- CI のジョブ名。言語によらず英語にする: 「0 PR rules」「0 Spec rules」「1 Spec consistency (AI)」「Rerun spec consistency」。
+- CI のジョブ名。言語によらず英語にする: 「0 PR rules」「0 Spec rules」「1 Spec consistency (AI)」「Rerun spec consistency」「Full spec review (AI)」（全体レビューの定期実行、spec-review.md）。
 - `/spec-dismiss`、ブランチの種類（feat、spec など）、`Closes #番号`、`Refs #番号`。
+- 全体レビューの定期実行が issue に付けるラベル `spec-conflict`、判断を頼むための push の環境変数 `DEV_RULES_SPEC_DECISION`、レビューの結果の値（PASS・FAIL・NEEDS_DECISION・INCONCLUSIVE・ERROR）、修正案の分類（AUTO_FIX・APPROVAL_REQUIRED・DECISION_REQUIRED）（spec-review.md）。
 
 ### 仕様の書式
 
@@ -47,10 +49,11 @@
 | 種別 正常・異常・境界値・権限 | Normal・Error・Boundary・Permission |
 | テスト E2E・API・単体・手動 | E2E・API・Unit・Manual |
 | `影響なし: ファイル名 理由` | `No impact: file-name reason` |
+| `矛盾の確認: #issue番号 理由`（実装の PR の本文。確かめる関門と受け入れ条件は issue #21 の仕様） | `Conflict acknowledged: #number reason` |
 
 - 1 つの仕様は 1 つの組で書く。仕様の組は `- 状態:` か `- Status:` のどちらがあるかで決まり、ほかの言葉がその組と違えば書式の誤りにする。どちらもなければ、今の「状態がない」誤りと同じに扱う。
 - 状態の移り変わりは意味で比べる。実装の PR で変えてよいのは、合意から実装済み（Agreed から Implemented）だけ。仕様の組を日本語から英語に変えるのは仕様の書き換えなので、仕様の PR で行う。
-- 「影響なし」と「No impact」は、どちらの言語のリポジトリでも受け付ける。
+- 「影響なし」と「No impact」、「矛盾の確認」と「Conflict acknowledged」は、どちらの言語のリポジトリでも受け付ける。「影響なし」を書く場所は仕様の PR の変更メモ、「矛盾の確認」を書く場所は実装の PR の本文（どちらも spec-review.md）。
 - 仕様の置き場所にある `名前.ja.md` のような翻訳（ファイル名が `.英小文字2字.md` で終わるもの）は仕様として扱わない。書式の確認も、受け入れ条件とテストの突き合わせもしない。仕様の PR で変えてよい文書には含まれる。AI レビューには渡さない。
 - 雛形は英語の `_template.md` と日本語の `_template.ja.md` を用意する。
 
@@ -78,10 +81,13 @@
 | LANG-09 | 正常   | 英語の組の仕様が Agreed | 実装の PR で Implemented にする | 通る | 単体 |
 | LANG-10 | 異常   | 日本語の組で 合意 の仕様 | 実装の PR で、中身を変えずに英語の組に書き直す | 実装の PR では仕様を書き換えられないという誤り | 単体 |
 | LANG-11 | 正常   | 仕様の置き場所に `booking.md` と `booking.ja.md` | 書式と、受け入れ条件とテストの突き合わせを確かめる | `booking.ja.md` は確かめず、ID の重複も出ない | 単体 |
-| LANG-12 | 正常   | `"lang": "ja"` のリポジトリの仕様の PR で、関わる仕様を直していない | 本文に `No impact: other.md reason` を書く | 通る | 単体 |
+| LANG-12 | 正常   | `"lang": "ja"` のリポジトリの仕様の PR で、関わる仕様を直していない | 変更メモ（仕様の置き場所の下の `changes/<issue番号>.md`。spec-review.md）に `No impact: other.md reason` を書く | 通る | 単体 |
 | LANG-13 | 正常   | `"lang": "en"` のリポジトリの仕様の PR | 仕様の整合チェックを走らせる | AI への指示が英語で書くよう求め、PR コメントの見出しが英語 | 単体 |
 | LANG-14 | 権限   | `"lang": "en"` のリポジトリの仕様の PR に指摘が残っている | 管理者でない人が `/spec-dismiss F1 理由` とコメントする | 言語によらず数えず、指摘は残る | 単体 |
 | LANG-15 | 正常   | 準備のないリポジトリ | `/dev-rules:init` を実行する | 言語を聞かれ、選んだ言語の `"lang"`、AGENTS.md、仕様の雛形が置かれる | 手動 |
+| LANG-16 | 正常 | `"lang": "ja"` のリポジトリの spec/ のブランチ | 手元の仕様のレビュー（`--local`）を走らせる | 指摘と定型文が日本語で、結果の値（PASS など）と修正案の分類（AUTO_FIX など）は英語のまま | 単体 |
+| LANG-17 | 正常 | `"lang": "ja"` のリポジトリ | 全体レビューの定期実行が issue を立てる | issue の見出しと指摘が日本語で、ラベルは `spec-conflict` のまま | 単体 |
+| LANG-18 | 正常 | `"lang": "ja"` のリポジトリの spec/ のブランチで、手元の PASS がない | 人が push する | lefthook が日本語の理由で止める | 単体 |
 
 ## テストデータ
 
