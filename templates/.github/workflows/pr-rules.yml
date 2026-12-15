@@ -1,5 +1,5 @@
-# 行き先、ブランチ名、issue への参照を確かめる（中身は aslan-company/dev-rules）。
-# 本文を直した時にも走るよう、edited でも動かす。
+# Checks the base, the branch name, and the issue references (the logic lives in aslan-company/dev-rules).
+# Also runs on edited, so it reruns when the body is fixed.
 name: pr-rules
 
 on:
