@@ -1,0 +1,21 @@
+name: spec-review-self
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  issue_comment:
+    types: [created]
+
+jobs:
+  spec:
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: write
+    uses: ./.github/workflows/spec-review.yml
+    with:
+      # dev-rules の PR では、main ではなくその PR のスクリプトで確かめる。
+      dev-rules-ref: ${{ github.event.pull_request.head.sha }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

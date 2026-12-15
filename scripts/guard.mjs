@@ -11,7 +11,7 @@ function run(command, args, cwd) {
 function lookupPullRequest(target, repoFlag, cwd) {
   const args = ["pr", "view", ...(target ? [target] : []), ...(repoFlag ? ["-R", repoFlag] : [])];
   try {
-    return JSON.parse(run("gh", [...args, "--json", "baseRefName,statusCheckRollup"], cwd));
+    return JSON.parse(run("gh", [...args, "--json", "baseRefName,headRefName,statusCheckRollup"], cwd));
   } catch {
     return null;
   }

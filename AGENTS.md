@@ -1,17 +1,16 @@
 # AGENTS.md
 
-このリポジトリは [dev-rules](https://github.com/aslan-company/dev-rules) の規約で開発します。規約の本文は dev-rules の rules.md にあり、Claude Code のプラグインが会話の始めに読み込み、破る操作をその場で止めます。人が使うツールでも同じ規約を守ってください。
+This repository is developed under the [dev-rules](https://github.com/aslan-company/dev-rules) rules. The rules live in dev-rules' rules.md. The Claude Code plugin loads them at the start of each conversation and stops operations that break them. Follow the same rules with tools people use, too. Japanese version: [AGENTS.ja.md](AGENTS.ja.md).
 
-要点:
+Key points:
 
-- 作業は issue から始め、`develop` から `種類/issue番号-短い名前` のブランチを切る。
-- PR は `develop` 宛てで、本文に `Closes #番号`。`main` はリリース専用で、`develop` からの PR を人がマージする。
-- マージはマージコミットだけ。CI が全部緑の PR だけマージする。
-- 作業の最初に poteto-mode スキルを読み込み、その手順書に沿って進める。
+- Start work from an issue, and branch from `develop` as `type/issue-number-short-name`.
+- PRs target `develop`, with `Closes #number` in the body. `main` is for releases only, and a human merges the PR from `develop`.
+- Merge commits only. Merge only PRs whose CI is all green.
+- At the start of any work, load the poteto-mode skill and follow its playbook.
 
+## About this repository
 
-
-## このリポジトリのこと
-
-- テスト: `node --test`、検証: `claude plugin validate .`
-- フックの本体は scripts/、規約の本文は rules.md、新しいリポジトリに置くものは templates/。
+- Tests: `node --test`. Validation: `claude plugin validate .`
+- Hook code is in scripts/, the rules text is in rules.md (Japanese: rules.ja.md), and files to place in new repositories are in templates/.
+- Each document has a Japanese version next to it as `name.ja.md`. When you change a document, update both. Keep the spec format keywords (`- 状態:`, `## 受け入れ条件`, and so on) and the messages in scripts/ in Japanese.

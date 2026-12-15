@@ -3,15 +3,15 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { DEFAULTS } from "../scripts/lib/repo.mjs";
+import { DEFAULTS, SPEC_DEFAULTS } from "../scripts/lib/repo.mjs";
 import { decide } from "../scripts/lib/rules.mjs";
 
 const POTETO = '{"type":"tool_use","name":"Skill","input":{"skill":"poteto-mode"}}';
 
-function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, pr = null, agent } = {}) {
+function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, pr = null, agent, config = DEFAULTS } = {}) {
   const event = { tool_name: tool, tool_input: input, cwd: "/repo", transcript_path: "/t.jsonl", agent_id: agent };
   return decide(event, {
-    readRepo: () => (state === "not-git" ? { state } : { state, root: "/repo", branch, config: DEFAULTS }),
+    readRepo: () => (state === "not-git" ? { state } : { state, root: "/repo", branch, config }),
     lookupPullRequest: () => pr,
     readTranscript: () => transcript,
   });
@@ -137,6 +137,12 @@ describe("merging", () => {
   test("release PR into main is left to a person", () => {
     const release = { ...green, baseRefName: "main" };
     assert.equal(rule(bash("gh pr merge 22 --merge", { pr: release })), "merge-only-green-with-merge-commit");
+  });
+  test("spec PR is left to a person, since merging it is the agreement", () => {
+    const spec = { ...green, headRefName: "spec/30-booking" };
+    const config = { ...DEFAULTS, spec: SPEC_DEFAULTS };
+    assert.match(bash("gh pr merge 30 --merge", { pr: spec, config }).reason, /仕様の PR は人が/);
+    assert.equal(bash("gh pr merge 30 --merge", { pr: spec }), null);
   });
   test("green PR into develop with a merge commit passes", () => {
     assert.equal(bash("gh pr merge 12 --merge --delete-branch", { pr: green }), null);
@@ -274,5 +280,41 @@ describe("review findings", () => {
 
   test("Closes with a colon is an issue reference", () => {
     assert.equal(bash('gh pr create --base develop --title t --body "Closes: #12"'), null);
+  });
+});
+
+describe("spec findings", () => {
+  const dismissal = "/spec" + "-dismiss F1 誤検知";
+  test("Claude cannot post a dismissal in any spelling", () => {
+    for (const cmd of [
+      `gh pr comment 12 --body "${dismissal}"`,
+      `gh pr comment 12 -b"${dismissal}"`,
+      `echo '${dismissal}' | gh pr comment 12 --body-file -`,
+      `gh api repos/o/r/issues/12/comments --input - <<'EOF'\n{"body":"${dismissal}"}\nEOF`,
+      `curl -X POST https://api.github.com/repos/o/r/issues/12/comments -d '{"body":"${dismissal}"}'`,
+      `B='${dismissal}'; /opt/homebrew/bin/gh pr comment 12 --body "$B"`,
+      `bash -c 'gh pr comment 12 --body "${dismissal}"'`,
+    ]) {
+      assert.equal(rule(bash(cmd)), "no-dismissing-spec-findings", cmd);
+    }
+  });
+  test("outside any repository too", () => {
+    assert.equal(rule(bash(`cd /tmp && gh pr comment 12 -R o/r --body "${dismissal}"`, { state: "not-git" })), "no-dismissing-spec-findings");
+  });
+  test("a dismissal written to a file first is caught when the file is posted", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dismiss-"));
+    writeFileSync(join(dir, "c.md"), `${dismissal}\n`);
+    assert.equal(rule(bash(`gh pr comment 12 --body "$(cat ${join(dir, "c.md")})"`)), "no-dismissing-spec-findings");
+    assert.equal(rule(bash(`gh pr comment 12 -F ${join(dir, "c.md")}`)), "no-dismissing-spec-findings");
+  });
+  test("other tools, such as a GitHub or browser tool, are checked too", () => {
+    assert.equal(rule(run("mcp__github__add_issue_comment", { body: dismissal })), "no-dismissing-spec-findings");
+  });
+  test("writing or committing a file that quotes a dismissal, and prose about the command, pass", () => {
+    assert.equal(run("Write", { file_path: "/repo/test/x.test.mjs", content: dismissal }), null);
+    const dir = mkdtempSync(join(tmpdir(), "quote-"));
+    writeFileSync(join(dir, "x.test.mjs"), `${dismissal}\n`);
+    assert.equal(bash(`git add ${join(dir, "x.test.mjs")} && git commit -m "test: x"`), null);
+    assert.equal(bash('gh pr comment 12 --body "人が `/spec-dismiss F番号 理由` で外せます"'), null);
   });
 });
