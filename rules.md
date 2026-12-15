@@ -1,12 +1,12 @@
-# 開発の規約
+# Development rules
 
-この規約は dev-rules プラグインのフックと CI が守らせます。破る操作は、その場で理由付きで止まります。
+The dev-rules plugin's hooks and CI enforce these rules. An operation that breaks them is stopped on the spot, with the reason.
 
-1. 作業の最初に poteto-mode スキルを読み込み、その手順書（playbook）に沿って進める。小さな作業でも例外なし。サブエージェントにも、最初に poteto-mode を読ませてから作業を渡す。
-2. 設計を先に出し、人の承認を得てから実装する。
-3. どの作業も GitHub の issue から始める。issue がなければ先に立てる。
-4. ブランチ: `{release}` はリリース専用、`{trunk}` が統合先。作業は `{trunk}` から切った `種類/issue番号-短い名前`（例: `feat/12-login-form`）のブランチで行う。`{trunk}` と `{release}` には直接コミットも push もしない。
-5. PR は `{trunk}` 宛て。本文に `Closes #番号`（issue を閉じない PR は `Refs #番号`）を書く。`{release}` 宛ては `{trunk}` からのリリースの PR だけで、人がマージする。
-6. マージはマージコミットだけ（squash と rebase は使わない）。CI が全部緑の PR だけマージする。
-7. リントとフォーマットを通す。git フックを `--no-verify` などで飛ばさない。フックが落ちたら原因を直す。
-8. 鍵や `.env` などの秘密情報をコミットしない。
+1. At the start of any work, load the poteto-mode skill and follow its playbook. No exceptions, even for small tasks. Have subagents load poteto-mode first, too, before handing them work.
+2. Present the design first and get human approval before implementing.
+3. Start every piece of work from a GitHub issue. If there is none, open one first.
+4. Branches: `{release}` is for releases only, and `{trunk}` is the integration branch. Work on a branch cut from `{trunk}` named `type/issue-number-short-name` (for example, `feat/12-login-form`). Never commit or push directly to `{trunk}` or `{release}`.
+5. PRs target `{trunk}`. Write `Closes #number` in the body (`Refs #number` for a PR that does not close its issue). The only PR into `{release}` is a release PR from `{trunk}`, and a human merges it.
+6. Merge with merge commits only (no squash or rebase). Merge only PRs whose CI is all green.
+7. Pass lint and formatting. Do not skip git hooks with `--no-verify` or similar. When a hook fails, fix the cause.
+8. Do not commit secrets such as keys or `.env`.
