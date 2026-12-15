@@ -17,7 +17,7 @@ const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf
 const rules = (read("rules.md") + (config.spec ? read("rules-spec.md") : ""))
   .replaceAll("{trunk}", config.trunk)
   .replaceAll("{release}", config.release)
-  .replaceAll("{specPaths}", config.spec?.paths.join("、") ?? "");
+  .replaceAll("{specPaths}", config.spec?.paths.join(", ") ?? "");
 
 const notes = [];
 if (hookEventName === "SubagentStart") {

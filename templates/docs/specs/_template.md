@@ -1,4 +1,4 @@
-# 機能の名前
+# Feature name
 
 - 状態: 草案
 - 版: v1
@@ -7,7 +7,7 @@
 
 ## 目的
 
-この機能で、誰が何をできるようになるか。
+Who can do what with this feature.
 
 ## 業務ルール
 
