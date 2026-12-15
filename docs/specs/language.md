@@ -28,8 +28,9 @@
 
 ### 言語で変わらないもの
 
-- CI のジョブ名。言語によらず英語にする: 「0 PR rules」「0 Spec rules」「1 Spec consistency (AI)」「Rerun spec consistency」。
+- CI のジョブ名。言語によらず英語にする: 「0 PR rules」「0 Spec rules」「1 Spec consistency (AI)」「Rerun spec consistency」「Full spec review (AI)」（全体レビューの定期実行、spec-review.md）。
 - `/spec-dismiss`、ブランチの種類（feat、spec など）、`Closes #番号`、`Refs #番号`。
+- 全体レビューの定期実行が issue に付けるラベル `spec-conflict`、判断を頼むための push の環境変数 `DEV_RULES_SPEC_DECISION`（spec-review.md）。
 
 ### 仕様の書式
 
@@ -85,7 +86,7 @@
 | LANG-14 | 権限   | `"lang": "en"` のリポジトリの仕様の PR に指摘が残っている | 管理者でない人が `/spec-dismiss F1 理由` とコメントする | 言語によらず数えず、指摘は残る | 単体 |
 | LANG-15 | 正常   | 準備のないリポジトリ | `/dev-rules:init` を実行する | 言語を聞かれ、選んだ言語の `"lang"`、AGENTS.md、仕様の雛形が置かれる | 手動 |
 | LANG-16 | 正常 | `"lang": "ja"` のリポジトリの spec/ のブランチ | 手元の仕様のレビュー（`--local`）を走らせる | 結果の表示と指摘が日本語 | 単体 |
-| LANG-17 | 正常 | `"lang": "ja"` のリポジトリ | 全体レビューの定期実行が issue を立てる | issue の見出しと指摘が日本語 | 単体 |
+| LANG-17 | 正常 | `"lang": "ja"` のリポジトリ | 全体レビューの定期実行が issue を立てる | issue の見出しと指摘が日本語で、ラベルは `spec-conflict` のまま | 単体 |
 
 ## テストデータ
 
