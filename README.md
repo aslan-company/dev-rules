@@ -67,3 +67,5 @@ Claude は人の GitHub アカウントで書き込むので、CI からは Clau
 node --test
 claude plugin validate .
 ```
+
+dev-rules 自身も仕様ファーストで開発します（`.dev-rules.json` の `"spec": true`）。仕様は `docs/specs/` に置き、dev-rules の PR では、その PR のスクリプトで「0 仕様の規約」と「1 仕様の整合（AI）」が動きます（`pr-rules-self.yml`、`spec-review-self.yml`）。
