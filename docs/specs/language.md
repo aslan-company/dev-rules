@@ -30,7 +30,7 @@
 
 - CI のジョブ名。言語によらず英語にする: 「0 PR rules」「0 Spec rules」「1 Spec consistency (AI)」「Rerun spec consistency」「Full spec review (AI)」（全体レビューの定期実行、spec-review.md）。
 - `/spec-dismiss`、ブランチの種類（feat、spec など）、`Closes #番号`、`Refs #番号`。
-- 全体レビューの定期実行が issue に付けるラベル `spec-conflict`、判断を頼むための push の環境変数 `DEV_RULES_SPEC_DECISION`（spec-review.md）。
+- 全体レビューの定期実行が issue に付けるラベル `spec-conflict`、判断を頼むための push の環境変数 `DEV_RULES_SPEC_DECISION`、レビューの結果の値（PASS・FAIL・NEEDS_DECISION・INCONCLUSIVE・ERROR）、修正案の分類（AUTO_FIX・APPROVAL_REQUIRED・DECISION_REQUIRED）（spec-review.md）。
 
 ### 仕様の書式
 

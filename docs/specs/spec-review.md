@@ -101,6 +101,7 @@
 ### 言語
 
 - 手元のレビュー（`--local`）の表示、全体レビューの定期実行が立てる issue、spec/ のブランチの push を止める lefthook のメッセージも、language.md の「言語で変わるもの」と同じく `.dev-rules.json` の `"lang"` に従う。
+- レビューの結果の値（PASS・FAIL・NEEDS_DECISION・INCONCLUSIVE・ERROR）と修正案の分類（AUTO_FIX・APPROVAL_REQUIRED・DECISION_REQUIRED）は、言語によらずこの英語のまま表示する。
 
 ### ブランチ保護
 
