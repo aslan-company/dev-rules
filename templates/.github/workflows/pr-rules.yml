@@ -13,3 +13,6 @@ jobs:
       issues: read
       pull-requests: read
     uses: aslan-company/dev-rules/.github/workflows/pr-rules.yml@main
+    with:
+      # Set the Actions variable CI_RUNNER (for example blacksmith-2vcpu-ubuntu-2404) to run on another runner.
+      runner: ${{ vars.CI_RUNNER }}
