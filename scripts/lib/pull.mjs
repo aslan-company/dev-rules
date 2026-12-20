@@ -22,6 +22,7 @@ export function gitIn(root) {
 }
 
 // The settings come from the merge base, so a pull request cannot loosen the rules that judge it.
+// A base without the settings file has no rules yet: the pull request that adds them is judged by none.
 export function openPullRequest(cwd, base) {
   const repo = readRepo(cwd);
   const m = say(repo.config?.lang);
@@ -36,7 +37,7 @@ export function openPullRequest(cwd, base) {
     }
   }
   const baseConfig = mergeBase ? show(mergeBase, CONFIG_FILE) : null;
-  const config = baseConfig !== null ? parseConfig(baseConfig, `${CONFIG_FILE} (${base})`) : repo.config;
+  const config = !mergeBase ? repo.config : baseConfig === null ? null : parseConfig(baseConfig, `${CONFIG_FILE} (${base})`);
   const changedPaths = () =>
     git("diff", "-z", "--name-only", "--no-renames", mergeBase, "HEAD")
       .split("\0")
