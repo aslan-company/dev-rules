@@ -12,5 +12,5 @@ jobs:
       pull-requests: read
     uses: ./.github/workflows/pr-rules.yml
     with:
-      # dev-rules の PR では、main ではなくその PR のスクリプトで確かめる。
+      # On dev-rules' own PRs, check with that PR's scripts, not main's.
       dev-rules-ref: ${{ github.event.pull_request.head.sha }}

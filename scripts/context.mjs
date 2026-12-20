@@ -1,5 +1,6 @@
 // SessionStart and SubagentStart hook: puts the rules in front of Claude before any work.
 import { readFileSync } from "node:fs";
+import { say } from "./lib/messages.mjs";
 import { DEFAULTS, readRepo } from "./lib/repo.mjs";
 
 const hookEventName = process.argv[2] === "subagent" ? "SubagentStart" : "SessionStart";
@@ -14,22 +15,24 @@ try {
 }
 const config = repo.config ?? DEFAULTS;
 const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
-const rules = (read("rules.md") + (config.spec ? read("rules-spec.md") : ""))
+const lang = config.lang;
+const m = say(lang);
+// English is rules.md; another language is rules.<lang>.md beside it.
+const file = (name) => (lang === "en" ? `${name}.md` : `${name}.${lang}.md`);
+const rules = (read(file("rules")) + (config.spec ? read(file("rules-spec")) : ""))
   .replaceAll("{trunk}", config.trunk)
   .replaceAll("{release}", config.release)
-  .replaceAll("{specPaths}", config.spec?.paths.join("、") ?? "");
+  .replaceAll("{specPaths}", config.spec?.paths.join(lang === "ja" ? "、" : ", ") ?? "");
 
 const notes = [];
 if (hookEventName === "SubagentStart") {
-  notes.push("あなたはサブエージェントです。作業の前に poteto-mode スキルの SKILL.md を読み、その手順に沿ってください。");
+  notes.push(m.subagent());
 } else if (repo.state === "broken") {
-  notes.push(`${configError}。最初にこれを直してください。直すまで commit、push、PR の作成とマージは止まります。`);
+  notes.push(m.brokenNote(configError));
 } else if (repo.state === "unmanaged") {
-  notes.push(
-    "このリポジトリには、まだ規約の準備（.dev-rules.json）がありません。作業を始める前に、/dev-rules:init で準備することを人に提案してください。",
-  );
+  notes.push(m.unmanaged());
 } else if (repo.state === "not-git") {
-  notes.push("新しいプロジェクトを始める時は、git リポジトリを作ったあとに /dev-rules:init で規約の準備をしてください。");
+  notes.push(m.notGit());
 }
 
 process.stdout.write(

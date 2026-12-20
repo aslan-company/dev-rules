@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { buildUserPrompt, collectDismissals, dismissedPrompt, dismissesFinding, inputHash, latestReview, numbered, renderComment, REVIEW_MARKER } from "../scripts/lib/review.mjs";
 
 const finding = (summary, kind = "矛盾") => ({ kind, specs: ["booking.md", "messages.md"], summary, detail: "d", suggestion: "s" });
-const review = (findings) => ({ author: "github-actions[bot]", fromReviewer: true, body: renderComment({ findings: numbered(findings), dismissed: [], sha: "abcdef0123" }) });
+const review = (findings) => ({ author: "github-actions[bot]", fromReviewer: true, body: renderComment({ findings: numbered(findings), dismissed: [], sha: "abcdef0123", lang: "ja" }) });
 const say = (author, body) => ({ author, fromReviewer: false, body });
 const admins = (login) => login === "wats";
 
@@ -57,10 +57,10 @@ describe("tampering", () => {
 
 describe("review comment", () => {
   test("no findings says so", () => {
-    assert.match(renderComment({ findings: [], dismissed: [], sha: "abcdef0123" }), /指摘はありません/);
+    assert.match(renderComment({ findings: [], dismissed: [], sha: "abcdef0123", lang: "ja" }), /指摘はありません/);
   });
   test("findings are numbered and listed", () => {
-    const body = renderComment({ findings: numbered([finding("料金が食い違う")]), dismissed: [], sha: "abcdef0123" });
+    const body = renderComment({ findings: numbered([finding("料金が食い違う")]), dismissed: [], sha: "abcdef0123", lang: "ja" });
     assert.match(body, /F1（矛盾）料金が食い違う/);
     assert.match(body, /abcdef0/);
   });
@@ -74,13 +74,13 @@ describe("prompt", () => {
   });
   test("dismissals travel apart from the material", () => {
     assert.equal(dismissedPrompt([]), null);
-    assert.match(dismissedPrompt([{ kind: "矛盾", summary: "料金", reason: "別の PR", by: "wats" }]), /\[矛盾\] 料金（理由: 別の PR）/);
+    assert.match(dismissedPrompt([{ kind: "矛盾", summary: "料金", reason: "別の PR", by: "wats" }], "ja"), /\[矛盾\] 料金（理由: 別の PR）/);
   });
   test("the same input gives the same hash, so a rerun reuses the last review", () => {
     const d = [{ kind: "矛盾", summary: "料金", reason: "r", by: "wats" }];
     assert.equal(inputHash("p", d), inputHash("p", d));
     assert.notEqual(inputHash("p", d), inputHash("p", []));
-    const comments = [{ ...review([finding("x")]), body: renderComment({ findings: numbered([finding("x")]), dismissed: [], sha: "abcdef0", hash: "h1" }) }];
+    const comments = [{ ...review([finding("x")]), body: renderComment({ findings: numbered([finding("x")]), dismissed: [], sha: "abcdef0", hash: "h1", lang: "ja" }) }];
     assert.equal(latestReview(comments).hash, "h1");
   });
 });
