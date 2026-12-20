@@ -9,6 +9,10 @@ on:
       dev-rules-ref:
         type: string
         default: main
+      # Runner label for every job. Empty means ubuntu-latest. The templates pass vars.CI_RUNNER.
+      runner:
+        type: string
+        default: ""
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
@@ -17,7 +21,7 @@ jobs:
   review:
     name: 1 Spec consistency (AI)
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'spec/')
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -52,7 +56,7 @@ jobs:
   rerun:
     name: Rerun spec consistency
     if: github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '/spec-dismiss')
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: write
