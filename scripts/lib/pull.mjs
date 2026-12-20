@@ -1,5 +1,6 @@
 // A pull request as CI sees it: the merged tree checked out, the base branch fetched.
 import { execFileSync } from "node:child_process";
+import { say } from "./messages.mjs";
 import { CONFIG_FILE, parseConfig, readRepo } from "./repo.mjs";
 
 export function gitIn(root) {
@@ -23,18 +24,19 @@ export function gitIn(root) {
 // The settings come from the merge base, so a pull request cannot loosen the rules that judge it.
 export function openPullRequest(cwd, base) {
   const repo = readRepo(cwd);
-  if (repo.state === "not-git") throw new Error("git リポジトリの中で実行してください");
+  const m = say(repo.config?.lang);
+  if (repo.state === "not-git") throw new Error(m.notGitRepo());
   const { git, show } = gitIn(repo.root);
   let mergeBase = null;
   if (base) {
     try {
       mergeBase = git("merge-base", base, "HEAD").trim();
     } catch {
-      throw new Error(`${base} と今のコミットの共通の祖先が見つかりません（git fetch で ${base} を取ってきてください）`);
+      throw new Error(m.noMergeBase(base));
     }
   }
   const baseConfig = mergeBase ? show(mergeBase, CONFIG_FILE) : null;
-  const config = baseConfig !== null ? parseConfig(baseConfig, `${base} の ${CONFIG_FILE}`) : repo.config;
+  const config = baseConfig !== null ? parseConfig(baseConfig, `${CONFIG_FILE} (${base})`) : repo.config;
   const changedPaths = () =>
     git("diff", "-z", "--name-only", "--no-renames", mergeBase, "HEAD")
       .split("\0")

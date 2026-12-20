@@ -1,7 +1,7 @@
-# 仕様の PR（spec/ のブランチ）を、Claude が仕様一式と突き合わせる（中身は aslan-company/dev-rules）。
-# 管理者が PR に「/spec-dismiss F番号 理由」とコメントすると、その指摘を外してやり直す。
-# Claude Code をサブスクで動かす。claude setup-token で作ったトークンを、リポジトリの Actions の secret に
-# CLAUDE_CODE_OAUTH_TOKEN として登録する（API の別料金はかからず、サブスクの利用枠を使う）。
+# Claude checks spec PRs (spec/ branches) against the whole spec set (the logic lives in aslan-company/dev-rules).
+# When an admin comments "/spec-dismiss F-number reason" on the PR, that finding is dismissed and the check reruns.
+# Runs Claude Code on a subscription. Register the token made with claude setup-token as the repository's
+# Actions secret CLAUDE_CODE_OAUTH_TOKEN (no separate API charge; it uses the subscription's usage limits).
 name: spec-review
 
 on:

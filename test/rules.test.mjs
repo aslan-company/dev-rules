@@ -8,12 +8,13 @@ import { decide } from "../scripts/lib/rules.mjs";
 
 const POTETO = '{"type":"tool_use","name":"Skill","input":{"skill":"poteto-mode"}}';
 
-function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, pr = null, agent, config = DEFAULTS } = {}) {
-  const event = { tool_name: tool, tool_input: input, cwd: "/repo", transcript_path: "/t.jsonl", agent_id: agent };
+function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, marked = [], pr = null, agent, config = DEFAULTS } = {}) {
+  const event = { tool_name: tool, tool_input: input, cwd: "/repo", session_id: "s1", transcript_path: "/t.jsonl", agent_id: agent };
   return decide(event, {
     readRepo: () => (state === "not-git" ? { state } : { state, root: "/repo", branch, config }),
     lookupPullRequest: () => pr,
     readTranscript: () => transcript,
+    potetoMarked: (sessionId) => marked.includes(sessionId),
   });
 }
 
@@ -140,7 +141,7 @@ describe("merging", () => {
   });
   test("spec PR is left to a person, since merging it is the agreement", () => {
     const spec = { ...green, headRefName: "spec/30-booking" };
-    const config = { ...DEFAULTS, spec: SPEC_DEFAULTS };
+    const config = { ...DEFAULTS, lang: "ja", spec: SPEC_DEFAULTS };
     assert.match(bash("gh pr merge 30 --merge", { pr: spec, config }).reason, /仕様の PR は人が/);
     assert.equal(bash("gh pr merge 30 --merge", { pr: spec }), null);
   });
@@ -163,6 +164,14 @@ describe("poteto-mode first", () => {
   });
   test("outside a managed repository nothing is required", () => {
     assert.equal(run("Edit", { file_path: "/tmp/a.ts", new_string: "x" }, { transcript: "", state: "unmanaged" }), null);
+  });
+  test("without a transcript file, the session's recorded load counts", () => {
+    assert.equal(bash("git commit -m x", { transcript: null, marked: ["s1"] }), null);
+    assert.equal(run("Edit", { file_path: "/repo/a.ts", new_string: "x" }, { transcript: null, marked: ["s1"] }), null);
+  });
+  test("without a transcript file or a record for this session, commits are stopped", () => {
+    assert.equal(rule(bash("git commit -m x", { transcript: null })), "poteto-mode-first");
+    assert.equal(rule(bash("git commit -m x", { transcript: null, marked: ["other-session"] })), "poteto-mode-first");
   });
 });
 

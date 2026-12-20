@@ -1,6 +1,7 @@
 // PreToolUse hook: stops a tool call that breaks the development rules and tells Claude why.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { potetoMarked } from "./lib/poteto.mjs";
 import { readRepo } from "./lib/repo.mjs";
 import { decide } from "./lib/rules.mjs";
 
@@ -46,8 +47,8 @@ function deny(reason) {
 
 try {
   const event = JSON.parse(readFileSync(0, "utf8"));
-  const verdict = decide(event, { readRepo, lookupPullRequest, readTranscript, listAdded });
+  const verdict = decide(event, { readRepo, lookupPullRequest, readTranscript, potetoMarked, listAdded });
   if (verdict) deny(`[dev-rules: ${verdict.rule}] ${verdict.reason}`);
 } catch (error) {
-  deny(`[dev-rules] 規約の確認ができませんでした（${error.message}）。原因を直してから、もう一度試してください。`);
+  deny(`[dev-rules] Could not check the rules (${error.message}). Fix the cause, then try again.`);
 }

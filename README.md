@@ -22,6 +22,10 @@ After this, the following two things work automatically whenever you open Claude
 
 Run `/dev-rules:init` in Claude Code. If you start a conversation in a repository that is not set up yet, Claude suggests it. It adds AGENTS.md, `.dev-rules.json`, CI, lefthook, and GitHub settings (such as turning off squash and rebase merges).
 
+### Language
+
+Set `"lang"` in `.dev-rules.json` to `"en"` (the default) or `"ja"`. It picks the language of the hook and CI messages, of the rules Claude reads (`rules.md` or `rules.ja.md`), and of the AI review's findings. Specs can be written in either keyword set, whatever `"lang"` says (see "Spec first"). CI job names are always in English.
+
 ### To change the rules
 
 Open a PR in this repository. Once it is merged into `develop` and released to `main`, it reaches every Mac. If it does not arrive, run `claude plugin marketplace update aslan`.
@@ -52,18 +56,32 @@ Operations people do in the GitHub web UI (such as merging a PR with red CI) can
 
 In a repository whose `.dev-rules.json` has `"spec": true`, specs are merged first and the implementation comes after.
 
-The spec format is read by `scripts/spec-check.mjs`, so its keywords stay in Japanese: the metadata lines (`- 状態:`, `- 版:`, `- 接頭辞:`, `- 関わる仕様:`), the section headings (`## 受け入れ条件`, `## テストデータ`, `## 非機能の条件`), the acceptance table columns, and their values. The template shows the format.
+`scripts/spec-check.mjs` reads the spec format. A spec uses either the English or the Japanese keyword set, in any repository; mixing the two in one spec is an error. The templates show the format: [_template.md](templates/docs/specs/_template.md) (English) and [_template.ja.md](templates/docs/specs/_template.ja.md) (Japanese).
 
-1. Write specs in `docs/specs/`, one file per feature (template: [templates/docs/specs/_template.md](templates/docs/specs/_template.md)). `- 状態:` (state) is one of 草案 (draft), 合意 (agreed), or 実装済み (implemented). `- 関わる仕様:` (related specs) lists the file names of specs this one depends on or affects (write なし, "none", if there are none).
-2. Open a spec PR from a `spec/issue-number-name` branch. It may change only `docs/specs`, `docs/domain`, `docs/adr`, and `docs/glossary.md`. Set each changed spec to 合意. Either update related specs in the same PR, or write `影響なし: file-name reason` ("no impact") in the PR body. A human merges it.
-3. An implementation PR does not rewrite specs. Put the acceptance criterion ID (such as `BOOK-01`) in the test name. When you set the state to 実装済み, CI fails unless every automated ID has a test.
-4. On a spec PR, the CI job "1 仕様の整合（AI）" (spec consistency, AI) passes the full spec set after the merge (`docs/specs`, `docs/domain`, `docs/adr`, `docs/glossary.md`), the diff, and the PR body to Claude Code (`claude -p`, claude-opus-5-5, no tools), and comments on the PR with findings about contradictions, conflicts, and knock-on changes. The job stays red while findings remain. When a finding is wrong, a repository admin comments `/spec-dismiss F-number reason` on the PR, which dismisses that finding and reruns the check. Dismissed findings are passed to the next review, so the same finding does not come back. If the specs, the PR body, and the dismissed findings are all the same as last time, the previous result is reused without asking Claude again (a rerun cannot reroll the result).
+| English | Japanese |
+| --- | --- |
+| `- Status:` Draft, Agreed, Implemented | `- 状態:` 草案, 合意, 実装済み |
+| `- Version:` | `- 版:` |
+| `- Prefix:` | `- 接頭辞:` |
+| `- Related specs:` (None when there are none) | `- 関わる仕様:` (なし) |
+| `## Acceptance criteria`, `## Test data`, `## Non-functional requirements` | `## 受け入れ条件`, `## テストデータ`, `## 非機能の条件` |
+| Columns ID, Kind, Precondition, Action, Expected result, Test | ID, 種別, 前提条件, 操作, 期待結果, テスト |
+| Kind Normal, Error, Boundary, Permission | 正常, 異常, 境界値, 権限 |
+| Test E2E, API, Unit, Manual | E2E, API, 単体, 手動 |
+| `No impact: file-name reason` | `影響なし: ファイル名 理由` |
+
+A translation beside a spec, such as `booking.ja.md`, is not a spec: it is not checked and the AI review does not read it.
+
+1. Write specs in `docs/specs/`, one file per feature. Status is Draft, Agreed, or Implemented. Related specs lists the file names of specs this one depends on or affects.
+2. Open a spec PR from a `spec/issue-number-name` branch. It may change only `docs/specs`, `docs/domain`, `docs/adr`, and `docs/glossary.md`. Set each changed spec to Agreed. Either update related specs in the same PR, or write `No impact: file-name reason` in the PR body. A human merges it.
+3. An implementation PR does not rewrite specs. Put the acceptance criterion ID (such as `BOOK-01`) in the test name. When you set the status to Implemented, CI fails unless every automated ID has a test.
+4. On a spec PR, the CI job "1 Spec consistency (AI)" passes the full spec set after the merge (`docs/specs`, `docs/domain`, `docs/adr`, `docs/glossary.md`), the diff, and the PR body to Claude Code (`claude -p`, claude-opus-5-5, no tools), and comments on the PR with findings about contradictions, conflicts, and knock-on changes. The job stays red while findings remain. When a finding is wrong, a repository admin comments `/spec-dismiss F-number reason` on the PR, which dismisses that finding and reruns the check. Dismissed findings are passed to the next review, so the same finding does not come back. If the specs, the PR body, and the dismissed findings are all the same as last time, the previous result is reused without asking Claude again (a rerun cannot reroll the result).
 
 Claude writes with the person's GitHub account, so CI cannot tell Claude's comments from the person's. Only the plugin's hook stops Claude from writing `/spec-dismiss`. A tool the hook does not reach, such as a browser, cannot be stopped, so this relies on the agreement that people decide which findings to dismiss.
 
 The review runs Claude Code on a subscription. Create a token with `claude setup-token` (valid for one year) and register it as the Actions secret `CLAUDE_CODE_OAUTH_TOKEN` in the repository. There is no separate API charge, but it uses the usage limits of the subscription of the person who created the token, and each review reads the whole spec set. The token is tied to that person, so for a shared organization it is better to switch to an API key. Passing a subscription token directly to Anthropic's SDK or API is not allowed by the terms, so it goes through the Claude Code CLI.
 
-The CI job "0 仕様の規約" (spec rules) checks the format and the per-PR rules. Locally, running dev-rules' `scripts/spec-check.mjs` inside the repository gives the same result.
+The CI job "0 Spec rules" checks the format and the per-PR rules. Locally, running dev-rules' `scripts/spec-check.mjs` inside the repository gives the same result.
 
 ## Development
 
@@ -72,4 +90,4 @@ node --test
 claude plugin validate .
 ```
 
-dev-rules 自身も仕様ファーストで開発します（`.dev-rules.json` の `"spec": true`）。仕様は `docs/specs/` に置き、dev-rules の PR では、その PR のスクリプトで「0 仕様の規約」と「1 仕様の整合（AI）」が動きます（`pr-rules-self.yml`、`spec-review-self.yml`）。
+dev-rules itself is developed spec first (`"spec": true` in `.dev-rules.json`). Its specs are in `docs/specs/`, and on dev-rules PRs, "0 Spec rules" and "1 Spec consistency (AI)" run with that PR's own scripts (`pr-rules-self.yml`, `spec-review-self.yml`).
