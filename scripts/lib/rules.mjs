@@ -227,9 +227,10 @@ function keepRulesOn(input, m) {
   return null;
 }
 
-function potetoRule({ event, repo, readTranscript }) {
+function potetoRule({ event, repo, readTranscript, potetoMarked }) {
   if (repo.state !== "managed" || !repo.config.potetoMode) return null;
   if (event.agent_id) return null;
+  if (potetoMarked(event.session_id)) return null;
   const transcript = readTranscript(event.transcript_path);
   if (transcript !== null && POTETO_LOADED.some((p) => p.test(transcript))) return null;
   return say(repo.config.lang).poteto();
@@ -242,7 +243,7 @@ function brokenRepoRule({ cmd, git, repo }) {
   return say("en").brokenRepo(repo.error, CONFIG_FILE);
 }
 
-export function decide(event, { readRepo: read, lookupPullRequest, readTranscript, listAdded = () => [] }) {
+export function decide(event, { readRepo: read, lookupPullRequest, readTranscript, potetoMarked = () => false, listAdded = () => [] }) {
   const readRepo = (path) => {
     try {
       return read(path);
@@ -262,7 +263,7 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
     const fileRepo = readRepo(path ? dirname(resolve(event.cwd, path)) : event.cwd);
     const reason = keepRulesOn(input, say(langOf(fileRepo)));
     if (reason) return { rule: "keep-rules-on", reason };
-    const poteto = potetoRule({ event, repo: fileRepo, readTranscript });
+    const poteto = potetoRule({ event, repo: fileRepo, readTranscript, potetoMarked });
     return poteto ? { rule: "poteto-mode-first", reason: poteto } : null;
   }
 
@@ -286,7 +287,7 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
       if (reason) return { rule: rule.id, reason };
     }
     if (git?.sub === "commit") {
-      const reason = potetoRule({ event, repo, readTranscript });
+      const reason = potetoRule({ event, repo, readTranscript, potetoMarked });
       if (reason) return { rule: "poteto-mode-first", reason };
     }
     const moved = branchAfter(git);
