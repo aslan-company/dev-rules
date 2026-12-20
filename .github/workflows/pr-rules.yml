@@ -48,7 +48,7 @@ jobs:
         run: |
           fail=0
           error() { echo "::error::$1"; fail=1; }
-          lang=$(gh api "repos/$REPO/contents/.dev-rules.json?ref=$BASE" --jq .content 2>/dev/null | base64 -d 2>/dev/null | jq -r '.lang // "en"' 2>/dev/null)
+          lang=$(gh api "repos/$REPO/contents/.dev-rules.json?ref=$BASE" --jq .content 2>/dev/null | base64 -d 2>/dev/null | jq -r '.lang // "en"' 2>/dev/null) || true
           [[ -n "$lang" ]] || lang=en
           ja() { [[ "$lang" == ja ]]; }
 
