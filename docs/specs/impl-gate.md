@@ -79,6 +79,7 @@
 | GATE-13 | 正常 | `spec-conflict` の issue が閉じている | A を対象にする実装の PR を出す | `矛盾の確認:` がなくても通る | 単体 |
 | GATE-14 | 正常 | `spec-conflict` の issue が開いていて、指摘に名前があるのは A だけ。B の「- 関わる仕様:」に A がある | B を対象にする実装の PR を出す | `矛盾の確認:` がなくても通る | 単体 |
 | GATE-15 | 正常 | `spec-conflict` の issue が開いていて、仕様だけを直せば済む | 本文に `Closes #その issue の番号` を書いた仕様の PR を出す | 仕様の PR の確認は `Closes` を理由に止めない | 単体 |
+| GATE-16 | 正常 | 実装中に、対象の仕様 booking.md の版が trunk で v2 に変わった | PR の本文に `再評価: booking.md v2` か `Re-evaluated: booking.md v2` を書く | 通る | 単体 |
 
 ## テストデータ
 
