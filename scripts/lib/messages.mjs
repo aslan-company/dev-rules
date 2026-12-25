@@ -22,6 +22,8 @@ const en = {
     'Name this work\'s issue in the PR body as "Closes #number" ("Refs #number" for a release or a partial step). Pass the body with --body or --body-file <file>. If there is no issue, open one first.',
   mergeCommitOnly: () => "Merge with a merge commit only. Use --merge.",
   noAdminAuto: () => "Do not use --admin or --auto. Merge once you have seen CI turn green.",
+  mergeUnchecked: () =>
+    "Merge with gh pr merge <number> --merge, or with gh api and the PR's number. The rules cannot check the PR when it is merged this way. A person merges spec PRs and releases.",
   prUnreadable: () => "Could not read the PR to merge. Check its base and CI with gh pr view, then try again.",
   releaseByHuman: (release) => `A person merges PRs into ${release} (releases). Do not merge it; ask a person to.`,
   specPushNeedsPass: () =>
@@ -125,6 +127,8 @@ const ja = {
     "PR の本文に、この作業の issue を「Closes #番号」で書いてください（リリースや途中の分割なら「Refs #番号」）。本文は --body か --body-file <ファイル> で渡してください。issue がなければ先に立ててください。",
   mergeCommitOnly: () => "マージはマージコミットだけです。--merge を使ってください。",
   noAdminAuto: () => "--admin と --auto は使わないでください。CI が緑になったのを確かめてからマージしてください。",
+  mergeUnchecked: () =>
+    "マージは gh pr merge <番号> --merge か、PR の番号を付けた gh api で行ってください。この方法では、規約が PR の状態を確かめられません。仕様の PR とリリースは人がマージします。",
   prUnreadable: () => "マージする PR の状態を読めませんでした。gh pr view で行き先と CI を確かめてから、もう一度試してください。",
   releaseByHuman: (release) => `${release} への PR（リリース）は人がマージします。Claude はマージせず、人に頼んでください。`,
   specPushNeedsPass: () =>

@@ -4,6 +4,7 @@ import { basename, dirname, resolve } from "node:path";
 import { branchPattern, CONFIG_FILE, protectedBranches } from "./repo.mjs";
 import { say } from "./messages.mjs";
 import { dismissesFinding } from "./review.mjs";
+import { branchUpdate, isMergeTool, mergeAttempt, toolMerge } from "./merge.mjs";
 import { commands, flagValue, ghInvocation, gitInvocation, hasFlag, hasShortFlag, positionals } from "./shell.mjs";
 
 const ISSUE_REFERENCE = /\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):? +#\d+/i;
@@ -101,6 +102,21 @@ function branchAfter(git) {
   return rest.length === 1 ? rest[0].replace(/^origin\//, "") : undefined;
 }
 
+// Why this merge must not happen, or null. The attempt comes from merge.mjs, whatever tool it was made with.
+function refuseMerge({ target, repoName, method, auto, unchecked }, { repo, lookupPullRequest, cwd, m }) {
+  if (unchecked) return m.mergeUnchecked();
+  if (method !== "merge") return m.mergeCommitOnly();
+  if (auto) return m.noAdminAuto();
+  const pr = lookupPullRequest(target, repoName, cwd);
+  if (!pr) return m.prUnreadable();
+  if (pr.baseRefName === repo.config.release) return m.releaseByHuman(repo.config.release);
+  if (repo.config.spec && pr.headRefName?.startsWith("spec/")) return m.specByHuman();
+  const checks = pr.statusCheckRollup ?? [];
+  if (checks.length === 0) return m.ciNotRun();
+  const notGreen = checks.filter((c) => !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion || c.state));
+  return notGreen.length > 0 ? m.ciNotGreen(notGreen.map((c) => c.name ?? c.context)) : null;
+}
+
 // Each rule looks at one simple command and returns the reason to stop it, or null.
 const bashRules = [
   {
@@ -141,9 +157,13 @@ const bashRules = [
   {
     id: "no-push-to-protected-branch",
     appliesTo: ["managed"],
-    check({ git, repo, m }) {
-      if (git?.sub !== "push") return null;
+    check({ cmd, git, repo, m }) {
       const blocked = protectedBranches(repo.config);
+      const updated = branchUpdate(cmd);
+      if (updated && (updated.branch === undefined || blocked.includes(updated.branch))) {
+        return m.pushToProtected(updated.branch ?? repo.config.trunk, repo.config.trunk);
+      }
+      if (git?.sub !== "push") return null;
       const hit = pushDestinations(git.args, repo.branch).find((d) => d === "*" || blocked.includes(d));
       if (!hit) return null;
       return m.pushToProtected(hit === "*" ? undefined : hit, repo.config.trunk);
@@ -221,20 +241,8 @@ const bashRules = [
     id: "merge-only-green-with-merge-commit",
     appliesTo: ["managed"],
     check({ cmd, repo, lookupPullRequest, m }) {
-      const gh = ghInvocation(cmd);
-      if (gh?.group !== "pr" || gh.action !== "merge") return null;
-      if (hasFlag(gh.args, ["--squash", "-s", "--rebase", "-r"])) return m.mergeCommitOnly();
-      if (hasFlag(gh.args, ["--admin", "--auto"])) return m.noAdminAuto();
-      const valueFlags = ["--body", "-b", "--body-file", "-F", "--subject", "-t", "--match-head-commit", "--author-email", "-A", "--repo", "-R"];
-      const target = positionals(gh.args, valueFlags)[0];
-      const pr = lookupPullRequest(target, flagValue(gh.args, ["--repo", "-R"]), cmd.cwd);
-      if (!pr) return m.prUnreadable();
-      if (pr.baseRefName === repo.config.release) return m.releaseByHuman(repo.config.release);
-      if (repo.config.spec && pr.headRefName?.startsWith("spec/")) return m.specByHuman();
-      const checks = pr.statusCheckRollup ?? [];
-      if (checks.length === 0) return m.ciNotRun();
-      const notGreen = checks.filter((c) => !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion || c.state));
-      return notGreen.length > 0 ? m.ciNotGreen(notGreen.map((c) => c.name ?? c.context)) : null;
+      const attempt = mergeAttempt(cmd, (path) => readText(cmd.cwd, path));
+      return attempt && refuseMerge(attempt, { repo, lookupPullRequest, cwd: cmd.cwd, m });
     },
   },
 ];
@@ -293,6 +301,13 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
     return poteto ? { rule: "poteto-mode-first", reason: poteto } : null;
   }
 
+  if (isMergeTool(tool)) {
+    const repo = readRepo(event.cwd);
+    if (repo.state === "broken") return { rule: "readable-config", reason: say("en").brokenRepo(repo.error, CONFIG_FILE) };
+    if (repo.state !== "managed") return null;
+    const reason = refuseMerge(toolMerge(tool, input), { repo, lookupPullRequest, cwd: event.cwd, m: say(langOf(repo)) });
+    return reason ? { rule: "merge-only-green-with-merge-commit", reason } : null;
+  }
   if (tool !== "Bash") return null;
   const repos = new Map();
   const branchMoves = new Map();

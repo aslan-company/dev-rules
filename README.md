@@ -51,6 +51,8 @@ Open a PR in this repository. Once it is merged into `develop` and released to `
 | The glossary, domain notes, and ADRs are also changed on `spec/` branches | CI |
 | A human merges spec PRs | Hook |
 
+The merge rules apply to `gh pr merge`, to merges through GitHub's API (`gh api`, `curl`), to GitHub MCP tools, and to pstack's `merge-gate` script. When the hook cannot tell which PR a command merges, it stops the command. It reads the command line only, so it does not see a merge made inside another script.
+
 Operations people do in the GitHub web UI (such as merging a PR with red CI) cannot be blocked without branch protection. Public repositories, and private ones on a paid GitHub plan, can make the CI checks required. Private repositories on GitHub Free cannot, so a red PR can still be merged there by hand.
 
 ## Spec first
