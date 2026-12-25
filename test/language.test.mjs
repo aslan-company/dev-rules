@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { MESSAGES } from "../scripts/lib/messages.mjs";
 import { DEFAULTS, parseConfig, SPEC_DEFAULTS } from "../scripts/lib/repo.mjs";
-import { collectDismissals, numbered, renderComment, systemPrompt } from "../scripts/lib/review.mjs";
+import { collectDismissals, renderComment, renderIssue, renderReport, review as runReview } from "../scripts/lib/review.mjs";
 import { decide } from "../scripts/lib/rules.mjs";
 import { checkPullRequest, isSpecPath, lintSpecs, parseSpec } from "../scripts/lib/spec.mjs";
 
@@ -117,16 +117,44 @@ describe("spec keyword sets", () => {
 });
 
 describe("spec review", () => {
-  const finding = { kind: "contradiction", specs: ["booking.md"], summary: "Prices differ", detail: "d", suggestion: "s" };
+  const doc = { path: "docs/specs/booking.md", text: "# Booking\n\nThe price is 1000 yen.\n" };
+  const finding = { file: doc.path, location: "Price", summary: "Prices differ", quotes: [{ file: doc.path, text: "The price is 1000 yen." }], reason: "r" };
+  const change = { file: doc.path, section: "Price", reason: "r", original: "The price is 1000 yen.", replacement: "The price is 1200 yen.", category: "AUTO_FIX", evidence: "1200" };
+  const failed = (lang, extra = { findings: [finding] }) =>
+    runReview({
+      mode: "diff",
+      documents: [doc],
+      changed: [doc.path],
+      diff: "+1200",
+      memo: "",
+      model: "m",
+      prompts: { quality: "q", consistency: "c", full: "f" },
+      lang,
+      ask: (call) => ({ findings: [], mustChange: [], missingRelations: [], decisionsRequired: [], affectedAcceptanceCriteria: [], reviewedDocuments: call.documents.map((d) => d.path), ...(call.prompt === "consistency" ? extra : {}) }),
+    });
+  const prompt = (lang, name) => readFileSync(new URL(`../prompts/${lang}/${name}.md`, import.meta.url), "utf8");
   test("LANG-13 lang en asks Claude for English and heads the comment in English", () => {
-    assert.match(systemPrompt("en"), /Write everything in English\./);
-    assert.match(systemPrompt("ja"), /すべて日本語で書きます。/);
-    const body = renderComment({ findings: numbered([finding]), dismissed: [], sha: "abcdef0123", lang: "en" });
-    assert.match(body, /### Spec consistency check \(abcdef0\)/);
-    assert.match(body, /\*\*F1 \(contradiction\) Prices differ\*\*/);
+    assert.match(prompt("en", "common"), /Write every text field in English\./);
+    assert.match(prompt("ja", "common"), /文章の欄はすべて日本語で書きます。/);
+    const body = renderComment(failed("en"), { shas: { mergeSha: "abcdef0123" }, lang: "en" });
+    assert.match(body, /### Spec consistency check: FAIL \(abcdef0\)/);
+    assert.match(body, /\*\*F1\*\* docs\/specs\/booking.md \(Price\): Prices differ/);
+  });
+  test("LANG-16 lang ja shows the local review in Japanese, with result values and categories in English", () => {
+    const text = renderReport(failed("ja", { findings: [finding], mustChange: [change] }), { lang: "ja" });
+    assert.match(text, /### 仕様の整合チェック: FAIL/);
+    assert.match(text, /#### 直すこと/);
+    assert.match(text, /AUTO_FIX: r/);
+    assert.match(text, /元の文: The price is 1000 yen\./);
+  });
+  test("LANG-17 lang ja opens the spec-conflict issue in Japanese, and the label stays spec-conflict", () => {
+    const issue = renderIssue(failed("ja"), [], { lang: "ja" });
+    assert.match(issue.title, /仕様の全体レビューで指摘が 1 件あります/);
+    assert.match(issue.body, /## 指摘に名前が出た仕様/);
+    assert.deepEqual(issue.labels, ["spec-conflict"]);
   });
   test("LANG-14 a non-admin's /spec-dismiss does not count, whatever the language", () => {
-    const review = { author: "github-actions[bot]", fromReviewer: true, body: renderComment({ findings: numbered([finding]), dismissed: [], sha: "abcdef0123", lang: "en" }) };
+    const review = { author: "github-actions[bot]", fromReviewer: true, body: renderComment(failed("en"), { lang: "en" }) };
     const comments = [review, { author: "someone", fromReviewer: false, body: "/spec-dismiss F1 not a problem" }];
     const admins = (login) => login === "wats";
     assert.deepEqual(collectDismissals(comments, admins), []);

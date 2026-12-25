@@ -101,9 +101,6 @@ const en = {
   cannotStart: (message) => `Could not start Claude Code: ${message}`,
   noAnswer: (message) => `The Claude Code review returned no answer: ${message}`,
   dryRun: (docs, chars, dismissed) => `spec-review: ${docs} documents, ${chars} characters of diff, ${dismissed} dismissed findings`,
-  reuse: () => "spec-review: the specs, the body, and the dismissed findings are the same as last time, so the last review is reused",
-  findingLine: (f) => `✗ ${f.id} (${f.kind}) ${f.specs.join(", ")}: ${f.summary}\n  ${f.detail}\n  Fix: ${f.suggestion}`,
-  reviewSummary: (findings, dismissed) => `spec-review: ${findings} findings, ${dismissed} dismissed findings`,
 };
 
 const ja = {
@@ -197,9 +194,6 @@ const ja = {
   cannotStart: (message) => `Claude Code を起動できませんでした: ${message}`,
   noAnswer: (message) => `Claude Code のレビューが答えを返しませんでした: ${message}`,
   dryRun: (docs, chars, dismissed) => `spec-review: 文書 ${docs} 件、差分 ${chars} 文字、外した指摘 ${dismissed} 件`,
-  reuse: () => "spec-review: 仕様も本文も外した指摘も前回と同じなので、前回のレビューを使います",
-  findingLine: (f) => `✗ ${f.id}（${f.kind}）${f.specs.join("、")}: ${f.summary}\n  ${f.detail}\n  直し方: ${f.suggestion}`,
-  reviewSummary: (findings, dismissed) => `spec-review: 指摘 ${findings} 件、外した指摘 ${dismissed} 件`,
 };
 
 export const MESSAGES = { en, ja };
