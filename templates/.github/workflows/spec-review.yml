@@ -9,6 +9,10 @@ on:
     types: [opened, edited, reopened, synchronize]
   issue_comment:
     types: [created]
+  # The full review of the whole spec set: Mondays at 9:00 JST (00:00 UTC).
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
 
 jobs:
   spec:
