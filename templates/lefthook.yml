@@ -11,3 +11,7 @@ pre-push:
       use_stdin: true
       script: protect-branches.sh
       runner: sh
+    - name: spec-review-gate
+      use_stdin: true
+      script: spec-review-gate.sh
+      runner: sh

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { branchPattern, DEFAULTS, parseConfig, SPEC_DEFAULTS } from "../scripts/lib/repo.mjs";
-import { checkPullRequest, lintSpecs, neighbors, parseSpec, pullRequestKind } from "../scripts/lib/spec.mjs";
+import { changeMemoPath, checkPullRequest, isSpecPath, lintSpecs, neighbors, parseSpec, pullRequestKind } from "../scripts/lib/spec.mjs";
 
 function specText({ state = "合意", prefix = "BOOK", related = "なし", rows } = {}) {
   const table = (rows ?? [
@@ -84,10 +84,11 @@ describe("pull request kind", () => {
 });
 
 describe("spec pull request", () => {
+  const memo = "影響なし: booking.md 予約は変わらない";
   const specs = [spec("booking.md", { related: "messages.md" }), spec("messages.md", { prefix: "MSG" })];
   const change = (path) => ({ path, before: "", after: "" });
-  const check = (changed, { body = "", specsAfter = specs, specsBefore = [] } = {}) =>
-    messages(checkPullRequest({ kind: "spec", changed, specsBefore, specsAfter, body, spec: settings, lang: JA }));
+  const check = (changed, { memo = "", specsAfter = specs, specsBefore = [] } = {}) =>
+    messages(checkPullRequest({ kind: "spec", changed, specsBefore, specsAfter, memo, memoPath: "docs/specs/changes/12.md", spec: settings, lang: JA }));
 
   test("code or tests in a spec pull request are an error", () => {
     const errors = check([change("docs/specs/booking.md"), change("docs/specs/messages.md"), change("server/booking.go"), change("e2e/book.spec.ts")]);
@@ -103,18 +104,57 @@ describe("spec pull request", () => {
   });
   test("a related spec left untouched without a reason is an error", () => {
     assert.deepEqual(check([change("docs/specs/booking.md")]), [
-      "docs/specs/booking.md: 関わる仕様 messages.md を一緒に見直してください。直す必要がなければ、PR の本文に「影響なし: messages.md 理由」と書いてください",
+      "docs/specs/booking.md: 関わる仕様 messages.md を一緒に見直してください。直す必要がなければ、変更メモ docs/specs/changes/12.md に「影響なし: messages.md 理由」と書いてください",
     ]);
   });
   test("the related spec is fine when changed too, or declared unaffected with a reason", () => {
     assert.deepEqual(check([change("docs/specs/booking.md"), change("docs/specs/messages.md")]), []);
-    assert.deepEqual(check([change("docs/specs/booking.md")], { body: "- 影響なし: messages.md 通知の文面は変わらない" }), []);
-    assert.deepEqual(check([change("docs/specs/booking.md")], { body: "影響なし：messages.md（通知は同じ）" }), []);
+    assert.deepEqual(check([change("docs/specs/booking.md")], { memo: "- 影響なし: messages.md 通知の文面は変わらない" }), []);
+    assert.deepEqual(check([change("docs/specs/booking.md")], { memo: "影響なし：messages.md（通知は同じ）" }), []);
   });
   test("a declaration without a reason does not count, even with more lines after it", () => {
-    assert.equal(check([change("docs/specs/booking.md")], { body: "影響なし: messages.md" }).length, 1);
-    assert.equal(check([change("docs/specs/booking.md")], { body: "影響なし: messages.md\n\nCloses #12" }).length, 1);
-    assert.equal(check([change("docs/specs/booking.md")], { body: "影響なし: messages.md\r\nCloses #12" }).length, 1);
+    assert.equal(check([change("docs/specs/booking.md")], { memo: "影響なし: messages.md" }).length, 1);
+    assert.equal(check([change("docs/specs/booking.md")], { memo: "影響なし: messages.md\n\nCloses #12" }).length, 1);
+    assert.equal(check([change("docs/specs/booking.md")], { memo: "影響なし: messages.md\r\nCloses #12" }).length, 1);
+  });
+  test("REVIEW-13 an acceptance row with an empty precondition, action or expected result is an error", () => {
+    for (const row of ["| BOOK-02 | 異常 |  | b | c | API |", "| BOOK-02 | 異常 | a |  | c | API |", "| BOOK-02 | 異常 | a | b |  | API |"]) {
+      const rows = ["| BOOK-01 | 正常 | a | b | c | API |", row, "| BOOK-03 | 権限 | a | b | c | 手動 |"];
+      assert.equal(messages(lintSpecs([spec("booking.md", { rows })], [], JA)).length, 1, row);
+    }
+  });
+  test("REVIEW-14 a spec PR that changes the body but keeps the version is an error", () => {
+    const before = specText();
+    const after = specText().replace("| a | b | c | API |", "| a | b | d | API |");
+    const changed = [{ path: "docs/specs/messages.md", before, after }];
+    assert.equal(check(changed, { memo }).length, 1);
+    assert.match(check(changed, { memo })[0], /「- 版:」も変えてください/);
+    assert.deepEqual(check([{ path: "docs/specs/messages.md", before, after: after.replace("- 版: v1", "- 版: v2") }], { memo }), []);
+    assert.deepEqual(check([{ path: "docs/specs/messages.md", before, after: before.replace("- 状態: 合意", "- 状態: 草案") }], { memo, specsAfter: specs }), []);
+    assert.deepEqual(check([{ path: "docs/specs/messages.md", before: null, after }], { memo }), []);
+  });
+  test("REVIEW-22 the version check also reads the English keyword set", () => {
+    const en = (version, expected) =>
+      `# x\n\n- Status: Agreed\n- Version: ${version}\n- Prefix: MSG\n- Related specs: None\n\n## Acceptance criteria\n\n| ID | Kind | Precondition | Action | Expected result | Test |\n| -- | -- | -- | -- | -- | -- |\n| MSG-01 | Normal | a | b | ${expected} | API |\n| MSG-02 | Error | a | b | c | API |\n| MSG-03 | Permission | a | b | c | Manual |\n\n## Test data\n\nNone\n\n## Non-functional requirements\n\nNone\n`;
+    const after = [specs[0], parseSpec({ path: "docs/specs/messages.md", text: en("v1", "d") }, JA)];
+    assert.equal(check([{ path: "docs/specs/messages.md", before: en("v1", "c"), after: en("v1", "d") }], { memo, specsAfter: after }).length, 1);
+    assert.deepEqual(check([{ path: "docs/specs/messages.md", before: en("v1", "c"), after: en("v2", "d") }], { memo, specsAfter: after }), []);
+  });
+  test("REVIEW-26 change memos are not specs, and only the PR's own memo is read", () => {
+    assert.equal(isSpecPath("docs/specs/changes/12.md", "docs/specs"), false);
+    assert.equal(changeMemoPath("docs/specs", "spec/12-booking"), "docs/specs/changes/12.md");
+    assert.equal(changeMemoPath("docs/specs", "develop"), null);
+    assert.deepEqual(check([change("docs/specs/booking.md"), change("docs/specs/changes/12.md"), change("docs/specs/changes/9.md")], { memo: "影響なし: messages.md 文面は同じ" }), []);
+  });
+  test("REVIEW-28 with spec.dir specs the memo lives in specs/changes and may change in a spec PR", () => {
+    const custom = { ...settings, dir: "specs", paths: ["specs"] };
+    assert.equal(changeMemoPath("specs", "spec/7-x"), "specs/changes/7.md");
+    assert.equal(isSpecPath("specs/changes/7.md", "specs"), false);
+    const errors = messages(checkPullRequest({ kind: "spec", changed: [change("specs/changes/7.md")], specsAfter: [], memo: "", memoPath: "specs/changes/7.md", spec: custom, lang: JA }));
+    assert.deepEqual(errors, []);
+  });
+  test("No impact in the PR body no longer counts; only the change memo does", () => {
+    assert.equal(check([change("docs/specs/booking.md")], { memo: "" }).length, 1);
   });
   test("dropping a link still asks for a look at the spec that was linked", () => {
     const before = [spec("booking.md", { related: "messages.md" }), spec("messages.md", { prefix: "MSG" })];

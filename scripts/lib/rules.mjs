@@ -150,6 +150,31 @@ const bashRules = [
     },
   },
   {
+    id: "spec-decision-push-by-human",
+    appliesTo: ["managed"],
+    check({ git, env, repo, m }) {
+      if (git?.sub !== "push" || !repo.config.spec || env.DEV_RULES_SPEC_DECISION === undefined) return null;
+      return m.specDecisionByHuman();
+    },
+  },
+  {
+    id: "spec-push-needs-local-pass",
+    appliesTo: ["managed"],
+    check({ git, repo, localReview, m }) {
+      if (git?.sub !== "push" || !repo.config.spec) return null;
+      const valueFlags = ["--repo", "-o", "--push-option", "--receive-pack", "--exec"];
+      const [, ...refspecs] = positionals(git.args, valueFlags);
+      const pushed = refspecs.length === 0 ? [[repo.branch, repo.branch]] : refspecs.map((spec) => {
+        const [src, dest = src] = spec.replace(/^\+/, "").split(":");
+        const local = src === "HEAD" ? repo.branch : src;
+        return [local, dest.replace(/^refs\/heads\//, "").replace(/^HEAD$/, repo.branch ?? "HEAD")];
+      });
+      const spec = pushed.find(([, dest]) => dest?.startsWith("spec/"));
+      if (!spec) return null;
+      return localReview(git.cwd ?? repo.root, spec[0] ?? "HEAD")?.result === "PASS" ? null : m.specPushNeedsPass();
+    },
+  },
+  {
     id: "branch-from-issue-and-trunk",
     appliesTo: ["managed"],
     check({ git, repo, m }) {
@@ -243,7 +268,8 @@ function brokenRepoRule({ cmd, git, repo }) {
   return say("en").brokenRepo(repo.error, CONFIG_FILE);
 }
 
-export function decide(event, { readRepo: read, lookupPullRequest, readTranscript, potetoMarked = () => false, listAdded = () => [] }) {
+// localReview(cwd, ref): the local review recorded for the tree of ref (.git/dev-rules/<tree>.json), or null.
+export function decide(event, { readRepo: read, lookupPullRequest, readTranscript, potetoMarked = () => false, listAdded = () => [], localReview = () => null }) {
   const readRepo = (path) => {
     try {
       return read(path);
@@ -270,7 +296,10 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
   if (tool !== "Bash") return null;
   const repos = new Map();
   const branchMoves = new Map();
+  const exported = {};
   for (const cmd of commands(input.command ?? "", event.cwd)) {
+    if (cmd.words.length === 0) Object.assign(exported, cmd.env);
+    const env = { ...exported, ...cmd.env };
     const git = gitInvocation(cmd);
     const cwd = git?.cwd ?? cmd.cwd;
     if (!repos.has(cwd)) repos.set(cwd, readRepo(cwd));
@@ -283,7 +312,7 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
     }
     for (const rule of bashRules) {
       if (!rule.appliesTo.includes(repo.state)) continue;
-      const reason = rule.check({ cmd, git, repo, lookupPullRequest, listAdded, m: say(langOf(repo)) });
+      const reason = rule.check({ cmd, git, env, repo, lookupPullRequest, listAdded, localReview, m: say(langOf(repo)) });
       if (reason) return { rule: rule.id, reason };
     }
     if (git?.sub === "commit") {

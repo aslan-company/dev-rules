@@ -25,7 +25,7 @@ description: 新しいリポジトリ、またはまだ .dev-rules.json のな�
    - `AGENTS.md`（「このリポジトリのこと」はリポジトリに合わせて埋める）と `CLAUDE.md`。日本語なら `AGENTS.ja.md` を `AGENTS.md` としてコピーする
    - `.claude/settings.json` の `extraKnownMarketplaces` と `enabledPlugins`
    - `.github/workflows/pr-rules.yml` と `.github/workflows/spec-review.yml`。spec-review は Claude Code をサブスクで動かす。人に、手元で `claude setup-token` を実行して出たトークンを、リポジトリの Settings → Secrets and variables → Actions に `CLAUDE_CODE_OAUTH_TOKEN` として登録してもらう（Claude はトークンに触れない）。
-   - `lefthook.yml` の2つのジョブと `.lefthook/pre-push/protect-branches.sh`。trunk と release の名前を変えたなら、スクリプトのブランチ名も合わせる。lefthook がなければ `brew install lefthook gitleaks` を人に頼み、入ったら `lefthook install` する。
+   - `lefthook.yml` のジョブ、`.lefthook/pre-push/protect-branches.sh`、`.lefthook/pre-push/spec-review-gate.sh`（手元の仕様のレビューが PASS していない spec/ のブランチの push を止める）。trunk と release の名前を変えたなら、スクリプトのブランチ名も合わせる。lefthook がなければ `brew install lefthook gitleaks` を人に頼み、入ったら `lefthook install` する。
    - リポジトリにリンターやフォーマッターがあれば、lefthook の pre-commit と CI に足す。なければ言語に合うものを人に提案する。
 7. **PR を出す。** `develop` 宛てで、本文に `Closes #<issue番号>`。CI が緑になったらマージコミットでマージする。
 
