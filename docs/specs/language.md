@@ -52,10 +52,11 @@
 | `影響なし: ファイル名 理由` | `No impact: file-name reason` |
 | `矛盾の確認: #issue番号 理由`（実装の PR の本文。確かめる関門と受け入れ条件は impl-gate.md） | `Conflict acknowledged: #number reason` |
 | `再評価: ファイル名 版`（実装の PR の本文。確かめる関門と受け入れ条件は impl-gate.md） | `Re-evaluated: file-name version` |
+| `実装を変えない: #issue番号 理由`（仕様の PR の変更メモ。確かめる CI のジョブと受け入れ条件は impl-gate.md） | `Implementation unchanged: #number reason` |
 
 - 1 つの仕様は 1 つの組で書く。仕様の組は `- 状態:` か `- Status:` のどちらがあるかで決まり、ほかの言葉がその組と違えば書式の誤りにする。どちらもなければ、今の「状態がない」誤りと同じに扱う。両方あれば、組が混ざっているという書式の誤りにする。
 - 状態の移り変わりは意味で比べる。実装の PR で変えてよいのは、合意から実装済み（Agreed から Implemented）だけ。仕様の組を日本語から英語に変えるのは仕様の書き換えなので、仕様の PR で行う。
-- 「影響なし」と「No impact」、「矛盾の確認」と「Conflict acknowledged」、「再評価」と「Re-evaluated」は、どちらの言語のリポジトリでも受け付ける。「影響なし」を書く場所は仕様の PR の変更メモ（spec-review.md）、「矛盾の確認」と「再評価」を書く場所は実装の PR の本文（impl-gate.md）。
+- 「影響なし」と「No impact」、「矛盾の確認」と「Conflict acknowledged」、「再評価」と「Re-evaluated」、「実装を変えない」と「Implementation unchanged」は、どちらの言語のリポジトリでも受け付ける。「影響なし」と「実装を変えない」を書く場所は仕様の PR の変更メモ（spec-review.md）、「矛盾の確認」と「再評価」を書く場所は実装の PR の本文（impl-gate.md）。
 - 仕様の置き場所にある `名前.ja.md` のような翻訳（ファイル名が `.英小文字2字.md` で終わるもの）は仕様として扱わない。書式の確認も、受け入れ条件とテストの突き合わせもしない。仕様の PR で変えてよい文書には含まれる。AI レビューには渡さない。
 - 雛形は英語の `_template.md` と日本語の `_template.ja.md` を用意する。
 

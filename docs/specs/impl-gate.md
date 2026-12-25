@@ -42,7 +42,7 @@
 ### issue の流れ
 
 - 機能の issue では、仕様の PR は `Refs #番号` で出し、issue を閉じない。issue は実装の PR の `Closes #番号` で閉じる。仕様の PR の本文に、`spec-conflict` のラベルのない issue を閉じる `Closes #番号` があれば、CI の「0 Spec rules」が赤にする。
-- 例外は `spec-conflict` の issue。実装を変えずに仕様だけを直せば済む時は、仕様を直す仕様の PR の本文に `Closes #番号` を書いて閉じてよい。実装を変えない理由は、その PR の変更メモに書く（spec-review.md）。理由が書いてあるかは、CI の別の確認ではなく AI の仕様のレビューが見る（変更メモはレビューの入力に入る）。
+- 例外は `spec-conflict` の issue。実装を変えずに仕様だけを直せば済む時は、仕様を直す仕様の PR の本文に `Closes #番号` を書いて閉じてよい。実装を変えない理由は、その PR の変更メモに `実装を変えない: #issue番号 理由`（英語の組は `Implementation unchanged: #number reason`。どちらの言語のリポジトリでも受け付ける）の行で、閉じる issue ごとに書く（spec-review.md）。閉じる `spec-conflict` の issue のどれかにこの行がないか、行に理由がなければ、CI の「0 Spec rules」が赤にする。理由が妥当かは、仕様の PR をマージする人が判断する。
 - 仕様の PR がマージされたら、CI のジョブ「Spec merged notice」が issue にコメントする。中身は、仕様の PR の番号、仕様のファイル、版、その仕様の PR で足したか変えた受け入れ条件の ID（変えていない ID は載せない）。
 
 ### skills/spec（仕様を書く手順）
@@ -71,7 +71,7 @@
 | GATE-12 | 正常 | GATE-10 と同じ | 本文に `Closes #その issue の番号` を書いた実装の PR を出す | `矛盾の確認:` がなくても通る | 単体 |
 | GATE-13 | 正常 | `spec-conflict` の issue が閉じている | A を対象にする実装の PR を出す | `矛盾の確認:` がなくても通る | 単体 |
 | GATE-14 | 正常 | `spec-conflict` の issue が開いていて、指摘に名前があるのは A だけ。B の「- 関わる仕様:」に A がある | B を対象にする実装の PR を出す | `矛盾の確認:` がなくても通る | 単体 |
-| GATE-15 | 正常 | `spec-conflict` の issue が開いていて、仕様だけを直せば済む | 本文に `Closes #その issue の番号` を書いた仕様の PR を出す | 仕様の PR の確認は `Closes` を理由に止めない | 単体 |
+| GATE-15 | 正常 | `spec-conflict` の issue が開いていて、仕様だけを直せば済む。変更メモに `実装を変えない: #その issue の番号 理由` か `Implementation unchanged: #その issue の番号 reason` がある | 本文に `Closes #その issue の番号` を書いた仕様の PR を出す | 「0 Spec rules」が通る | 単体 |
 | GATE-16 | 正常 | 対象の仕様 booking.md の版が、その仕様の PR がマージされた時の v1 から trunk で v2 に変わった | PR の本文に `再評価: booking.md v2` か `Re-evaluated: booking.md v2` を書く | 通る | 単体 |
 | GATE-17 | 異常 | PR の本文に `再評価: booking.md v2` があり、その後 booking.md の版が trunk で v3 に変わった | CI が走る | 赤になり、v3 で再評価を求める | 単体 |
 | GATE-18 | 異常 | feat のブランチで、GitHub に問い合わせられないか、15 秒以内に答えが返らない | Claude がコードを編集する | フックが理由を添えて止める | 単体 |
@@ -79,6 +79,8 @@
 | GATE-20 | 異常 | `.dev-rules.json` の `spec.requiredFor` が `["feat", "fix"]` で、fix のブランチの issue 番号と同じ番号の仕様の PR がまだマージされていない | Claude がコードを編集する | フックが止め、仕様の PR に戻るよう伝える | 単体 |
 | GATE-21 | 正常 | 手元のレビューが AUTO_FIX と APPROVAL_REQUIRED と DECISION_REQUIRED を 1 件ずつ返した | skills/spec で仕様を直す | AUTO_FIX は反映して道具なしの新しいセッションで再レビューし、APPROVAL_REQUIRED は案を示して人の承認を待ち、DECISION_REQUIRED は選択肢、比較、推奨を示して人に聞き、決定を変更メモに書く | 手動 |
 | GATE-22 | 正常 | chore のブランチの実装の PR で、仕様の PR がない | CI が走る | 「0 Implementation gate」は仕様の PR を求めずに通る | 単体 |
+| GATE-23 | 異常 | `spec-conflict` の issue #12 が開いていて、変更メモに `実装を変えない: #12 理由` も `Implementation unchanged: #12 reason` もないか、行はあるが理由がない | 本文に `Closes #12` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、issue の番号と行の書き方を伝える | 単体 |
+| GATE-24 | 異常 | `spec-conflict` の issue #12 と #13 が開いていて、変更メモに `実装を変えない: #12 理由` だけがある | 本文に `Closes #12` と `Closes #13` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、#13 の行がないことを伝える | 単体 |
 
 ## テストデータ
 
