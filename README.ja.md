@@ -83,6 +83,10 @@ Claude は人の GitHub アカウントで書き込むので、CI からは Clau
 
 書式と PR ごとの決まりを確かめるのは CI の「0 Spec rules」で、手元では dev-rules の `scripts/spec-check.mjs` をリポジトリの中で実行すると同じ結果が出ます。
 
+## CI のランナーを選ぶ
+
+CI のジョブはふだん `ubuntu-latest` で動きます。別のランナーで動かすには、リポジトリの Actions の変数 `CI_RUNNER` に、そのラベル（たとえば `blacksmith-2vcpu-ubuntu-2404`）を入れます。テンプレートがこれを再利用ワークフローの入力 `runner` に渡します。変数を消すと `ubuntu-latest` に戻ります。非公開のリポジトリが組織の GitHub Actions の無料枠を使い切った時に使います。
+
 ## 開発
 
 ```sh

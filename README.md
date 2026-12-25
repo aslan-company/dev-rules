@@ -83,6 +83,10 @@ The review runs Claude Code on a subscription. Create a token with `claude setup
 
 The CI job "0 Spec rules" checks the format and the per-PR rules. Locally, running dev-rules' `scripts/spec-check.mjs` inside the repository gives the same result.
 
+## Choosing the CI runner
+
+The CI jobs run on `ubuntu-latest` by default. To run them on another runner, set the repository's Actions variable `CI_RUNNER` to its label, such as `blacksmith-2vcpu-ubuntu-2404`. The templates pass it to the reusable workflows as the `runner` input. Delete the variable to go back to `ubuntu-latest`. This helps when a private repository has used up the organization's included GitHub Actions minutes.
+
 ## Development
 
 ```sh
