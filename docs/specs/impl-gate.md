@@ -33,7 +33,7 @@
 
 ### 矛盾の確認（spec-review.md の全体レビュー）
 
-- `spec-conflict` のラベルの付いた issue が開いている間、その issue に指摘として名前の出た仕様を対象にする実装の PR は、本文に `矛盾の確認: #issue番号 理由`（英語の組は `Conflict acknowledged: #number reason`。どちらの言語のリポジトリでも受け付ける）がなければ CI が赤になる。
+- `spec-conflict` のラベルの付いた issue が開いている間、その issue に指摘として名前の出た仕様を対象にする実装の PR は、本文に `矛盾の確認: #issue番号 理由`（英語の組は `Conflict acknowledged: #number reason`。どちらの言語のリポジトリでも受け付ける）の行が要る。行は、対象の仕様の名前が指摘に出た、開いている `spec-conflict` の issue ごとに 1 行書く。どれかの issue の行がないか、行に理由がなければ、CI の「0 Implementation gate」が赤になり、その issue の番号と行の書き方を伝える。
 - 実装の PR の対象の仕様は、その実装の PR が参照する仕様の PR で変えた仕様。
 - 「- 関わる仕様:」でつながるだけの仕様は止めない。
 - その `spec-conflict` の issue を `Closes #番号` で閉じる実装の PR には、`矛盾の確認:` は要らない。
@@ -82,6 +82,8 @@
 | GATE-23 | 異常 | `spec-conflict` の issue #12 が開いていて、変更メモに `実装を変えない: #12 理由` も `Implementation unchanged: #12 reason` もないか、行はあるが理由がない | 本文に `Closes #12` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、issue の番号と行の書き方を伝える | 単体 |
 | GATE-24 | 異常 | `spec-conflict` の issue #12 と #13 が開いていて、変更メモに `実装を変えない: #12 理由` だけがある | 本文に `Closes #12` と `Closes #13` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、#13 の行がないことを伝える | 単体 |
 | GATE-25 | 正常 | 手元のレビューが PASS した、または判断を頼むための push が要る | skills/spec で仕様を直す | PASS なら push して仕様の PR を出す。判断を頼むための push が要る時は、自分で push せず人に頼む | 手動 |
+| GATE-26 | 異常 | `spec-conflict` の issue #12 と #13 が開いていて、どちらの指摘にも仕様 A の名前がある | A を対象にする実装の PR を、本文に `矛盾の確認: #12 理由` だけを書いて出す | 「0 Implementation gate」が赤になり、#13 の行がないことと書き方を伝える | 単体 |
+| GATE-27 | 異常 | `spec-conflict` の issue #12 が開いていて、指摘に仕様 A の名前がある | A を対象にする実装の PR を、本文に理由のない `矛盾の確認: #12` か `Conflict acknowledged: #12` を書いて出す | 「0 Implementation gate」が赤になり、#12 の行に理由が要ることと書き方を伝える | 単体 |
 
 ## テストデータ
 

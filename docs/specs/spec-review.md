@@ -93,7 +93,7 @@
 
 - 週 1 回、月曜の 9 時（日本時間）に develop の仕様一式を全体レビューする。CI のジョブ名は「Full spec review (AI)」。
 - 指摘は issue に立て、ラベル `spec-conflict` を付ける。issue には、指摘に名前が出た仕様と、それと「- 関わる仕様:」でつながるだけの仕様を、見直しが要る仕様として、2 つに分けて書く（実装の開始条件の関門が止めるのは、指摘に名前が出た仕様だけのため。impl-gate.md）。仕様の状態は変えない（状態による合格の取り消しは、承認の状態の分離と一緒に P1 で行う）。
-- `spec-conflict` の issue が開いている間、指摘に名前が出た仕様を対象にする実装の PR は、本文に `矛盾の確認: #issue番号 理由`（英語の組は `Conflict acknowledged: #number reason`。language.md）がなければ CI が赤になる。書けば通り、矛盾を承知で進めた理由が PR に残る。「- 関わる仕様:」でつながるだけの仕様は止めない。確かめるのは実装の開始条件の関門（impl-gate.md の GATE-10 から GATE-14）。
+- `spec-conflict` の issue が開いている間、指摘に名前が出た仕様を対象にする実装の PR は、本文に `矛盾の確認: #issue番号 理由`（英語の組は `Conflict acknowledged: #number reason`。language.md）の行を issue ごとに理由を付けて書かなければ CI が赤になる。全部書けば通り、矛盾を承知で進めた理由が PR に残る。「- 関わる仕様:」でつながるだけの仕様は止めない。確かめるのは実装の開始条件の関門（impl-gate.md の GATE-10 から GATE-14、GATE-26、GATE-27）。
 - `spec-conflict` の issue は、仕様を直す仕様の PR と、それに合わせて実装を直す実装の PR が両方マージされた時に、実装の PR の `Closes #番号` で閉じる。この実装の PR には `矛盾の確認:` は要らない。
 - 実装を変えずに仕様だけを直せば済む時（仕様を今の動作に合わせる、まだ実装していない仕様を直す）は、仕様を直す仕様の PR の本文に `Closes #番号` を書いて閉じる。実装を変えない理由は、その PR の変更メモに `実装を変えない: #issue番号 理由`（英語の組は `Implementation unchanged: #number reason`。language.md）の行で書く。行があることは CI の「0 Spec rules」が確かめる（impl-gate.md の GATE-15、GATE-23、GATE-24）。
 - 誤検出として指摘を全部外した時は、管理者が閉じる。
