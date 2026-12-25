@@ -31,6 +31,7 @@
 | ERROR | Claude か仕組みが失敗した | できない |
 
 - 終了コードは PASS が 0、FAIL・NEEDS_DECISION・INCONCLUSIVE が 1、ERROR が 2。
+- 結果が重なる時は ERROR、INCONCLUSIVE、NEEDS_DECISION、FAIL の順で優先する。decisionsRequired が 1 件以上あれば、矛盾や直し漏れがあっても NEEDS_DECISION にする（決定が直し方を決めることが多いため）。
 - INCONCLUSIVE はスクリプトが判定する。渡した文書の一覧と、AI が返した reviewedDocuments が一致しなければ INCONCLUSIVE にする。
 - baseSha・headSha・mergeSha はスクリプトが埋める。AI には書かせない。
 - AI が推奨を出しても、人が選ぶまで結果は NEEDS_DECISION のまま。
@@ -140,6 +141,7 @@
 | REVIEW-26 | 正常 | `docs/specs/changes/` に、ほかの issue の変更メモと、この PR の issue の変更メモがある | 書式の確認とレビューを実行する | 変更メモは仕様として書式を確かめず、AI にはこの PR の issue の変更メモだけを変更メモとして渡す | 単体 |
 | REVIEW-28 | 正常 | `spec.dir` が `specs` のリポジトリの仕様の PR で、`specs/changes/<issue番号>.md` に変更メモがある | 書式の確認とレビューを実行する | 変更メモは仕様の PR で変えてよく、仕様として書式を確かめず、変更メモとして AI に渡す | 単体 |
 | REVIEW-29 | 異常 | 前回の結果が ERROR か INCONCLUSIVE で、入力が前回とすべて同じ | レビューを実行する | 前回の結果を使わず、Claude にレビューさせる | 単体 |
+| REVIEW-30 | 正常 | AI が矛盾の指摘と decisionsRequired を両方返す | レビューを実行する | NEEDS_DECISION。指摘も判断待ちも表示する | 単体 |
 
 ## テストデータ
 
