@@ -66,6 +66,7 @@ const en = {
   badKind: (v, id, kind) => `${id}: kind "${kind}" must be one of ${Object.keys(v.kinds).join(", ")}`,
   badMethod: (v, id, method) => `${id}: test "${method}" must be one of ${Object.keys(v.methods).join(", ")}`,
   noRows: () => "The acceptance table has no rows",
+  emptyCell: (id, column) => `${id}: fill in "${column}"`,
   needErrorRow: (v) => `Add at least one ${v.kindName.error} or ${v.kindName.boundary} row`,
   needPermissionRow: (v) => `Add at least one ${v.kindName.permission} row`,
   noTest: (id) => `${id}: no test has this ID in its name`,
@@ -75,8 +76,9 @@ const en = {
   specPrPaths: (paths) =>
     `A spec PR may change only ${paths.join(", ")}. Change code and tests in an implementation PR after the spec is merged`,
   specPrAgreed: (v) => `Set the state of a spec changed in a spec PR to "${v.stateName.agreed}". The merge is the agreement`,
-  specPrRelated: (other) =>
-    `Review the related spec ${other} in this PR too. If it needs no change, write "No impact: ${other} reason" in the PR body`,
+  specPrRelated: (other, memo) =>
+    `Review the related spec ${other} in this PR too. If it needs no change, write "No impact: ${other} reason" in the change memo ${memo}`,
+  specPrVersion: (v) => `This PR changes the spec beyond its state line, so change "- ${v.version}:" too`,
   aroundSpecs: () =>
     "Change the documents around the specs (glossary, domain notes, ADRs, and so on) in a PR from a spec/ branch too. That is where they are checked against the whole spec set",
   specAdded: () => "Add specs in a PR from a spec/ branch",
@@ -163,6 +165,7 @@ const ja = {
   badKind: (v, id, kind) => `${id}: 種別「${kind}」は ${Object.keys(v.kinds).join("・")} のどれかにしてください`,
   badMethod: (v, id, method) => `${id}: テスト「${method}」は ${Object.keys(v.methods).join("・")} のどれかにしてください`,
   noRows: () => "受け入れ条件の行がありません",
+  emptyCell: (id, column) => `${id}: 「${column}」が空です`,
   needErrorRow: (v) => `${v.kindName.error}か${v.kindName.boundary}の行が1つ以上必要です`,
   needPermissionRow: (v) => `${v.kindName.permission}の行が1つ以上必要です`,
   noTest: (id) => `${id}: この ID を名前に持つテストがありません`,
@@ -171,8 +174,9 @@ const ja = {
   specPrPaths: (paths) =>
     `仕様の PR で変えてよいのは ${paths.join("、")} だけです。コードやテストは、仕様をマージした後の実装の PR で変えてください`,
   specPrAgreed: (v) => `仕様の PR で変えた仕様は、状態を「${v.stateName.agreed}」にしてください。マージが合意になります`,
-  specPrRelated: (other) =>
-    `関わる仕様 ${other} を一緒に見直してください。直す必要がなければ、PR の本文に「影響なし: ${other} 理由」と書いてください`,
+  specPrRelated: (other, memo) =>
+    `関わる仕様 ${other} を一緒に見直してください。直す必要がなければ、変更メモ ${memo} に「影響なし: ${other} 理由」と書いてください`,
+  specPrVersion: (v) => `状態の行のほかも変えたので、「- ${v.version}:」も変えてください`,
   aroundSpecs: () =>
     "仕様のまわりの文書（用語集、ドメインの説明、ADR など）も、spec/ のブランチの PR で変えてください。そこで仕様一式との突き合わせを受けます",
   specAdded: () => "仕様の追加は spec/ のブランチの PR で行ってください",

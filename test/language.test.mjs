@@ -29,7 +29,7 @@ const enSpec = ({ state = "Agreed", related = "None" } = {}) =>
 
 const errorsOf = (findings) => findings.filter((f) => f.level === "error").map((f) => f.message);
 const workPr = (before, after, lang) =>
-  errorsOf(checkPullRequest({ kind: "work", changed: [{ path: "docs/specs/booking.md", before, after }], specsAfter: [], body: "", spec: SPEC_DEFAULTS, lang }));
+  errorsOf(checkPullRequest({ kind: "work", changed: [{ path: "docs/specs/booking.md", before, after }], specsAfter: [], spec: SPEC_DEFAULTS, lang }));
 
 describe("messages", () => {
   test("every message exists in both languages", () => {
@@ -108,8 +108,8 @@ describe("spec keyword sets", () => {
   });
   test("LANG-12 No impact counts in a repository with lang ja", () => {
     const specs = [read(enSpec({ related: "messages.md" })), { ...read(jaSpec()), path: "docs/specs/messages.md", name: "messages.md", prefix: "MSG", rows: [] }];
-    const check = (body) =>
-      errorsOf(checkPullRequest({ kind: "spec", changed: [{ path: "docs/specs/booking.md", before: "", after: "" }], specsAfter: specs, body, spec: SPEC_DEFAULTS, lang: "ja" }));
+    const check = (memo) =>
+      errorsOf(checkPullRequest({ kind: "spec", changed: [{ path: "docs/specs/booking.md", before: "", after: "" }], specsAfter: specs, memo, spec: SPEC_DEFAULTS, lang: "ja" }));
     assert.equal(check("").length, 1);
     assert.deepEqual(check("No impact: messages.md the messages do not change"), []);
     assert.deepEqual(check("- 影響なし: messages.md 文面は同じ"), []);
