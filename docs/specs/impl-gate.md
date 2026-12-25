@@ -77,6 +77,7 @@
 | GATE-18 | 異常 | feat のブランチで、GitHub に問い合わせられない | Claude がコードを編集する | フックが理由を添えて止める | 単体 |
 | GATE-19 | 異常 | `spec-conflict` のラベルのない機能の issue #12 | 本文に `Closes #12` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、`Refs #12` にするよう伝える | 単体 |
 | GATE-20 | 異常 | `.dev-rules.json` の `spec.requiredFor` が `["feat", "fix"]` で、fix のブランチの issue 番号と同じ番号の仕様の PR がまだマージされていない | Claude がコードを編集する | フックが止め、仕様の PR に戻るよう伝える | 単体 |
+| GATE-21 | 正常 | 手元のレビューが AUTO_FIX と APPROVAL_REQUIRED と DECISION_REQUIRED を 1 件ずつ返した | skills/spec で仕様を直す | AUTO_FIX は反映して道具なしの新しいセッションで再レビューし、APPROVAL_REQUIRED は案を示して人の承認を待ち、DECISION_REQUIRED は選択肢、比較、推奨を示して人に聞き、決定を変更メモに書く | 手動 |
 
 ## テストデータ
 
