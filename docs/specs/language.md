@@ -92,6 +92,7 @@
 | LANG-18 | 正常 | `"lang": "ja"` のリポジトリの spec/ のブランチで、手元の PASS がない | 人が push する | lefthook が日本語の理由で止める | 単体 |
 | LANG-19 | 正常 | `"lang": "en"` のリポジトリで、対象の仕様 booking.md の版が、その仕様の PR がマージされた時の v1 から trunk で v2 に変わった実装の PR | 本文に `再評価: booking.md v2` を書く | 通る | 単体 |
 | LANG-20 | 正常 | `"lang": "ja"` のリポジトリ | 仕様の PR がマージされ、CI が issue にコメントする | コメントの見出しと定型文が日本語 | 単体 |
+| LANG-21 | 正常 | 仕様の PR で `booking.md` と `booking.ja.md` を変えた | 仕様の規約の確認と仕様の整合チェックを走らせる | `booking.ja.md` の変更は仕様の PR で変えてよい文書として通り、AI レビューに渡す文書の一覧に `booking.ja.md` は入らない | 単体 |
 
 ## テストデータ
 
