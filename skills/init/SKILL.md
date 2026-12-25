@@ -5,7 +5,7 @@ description: Sets up the dev-rules rules in a new repository, or in one that has
 
 # Set up the rules
 
-Add the dev-rules rules to a repository. Load poteto-mode first and follow its steps. Skip any step that is already done (running this more than once gives the same result).
+Add the dev-rules rules to a repository. Skip any step that is already done (running this more than once gives the same result).
 
 The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
 

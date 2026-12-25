@@ -2,7 +2,13 @@
 
 [English](README.md) | 日本語
 
-開発の規約（[rules.ja.md](rules.ja.md)）と、それを守らせる Claude Code プラグイン、CI の再利用ワークフロー。
+[pstack](https://github.com/cursor/plugins/tree/main/pstack) の拡張です。役割は3つです。
+
+- **仕様が先。** 実装を始める前に、人が仕様を承認する。
+- **整合と追跡。** 仕様どうしを突き合わせ、受け入れ条件ごとにテストを結び付ける。
+- **強制。** この関門を飛ばす操作を CI とフックが止める。Git の規約もいくつか確かめる。
+
+設計、コードの書き方、リファクタリング、デバッグ、検証の進め方は pstack の役割です。このリポジトリにあるのは、Claude が読む規約（[rules.ja.md](rules.ja.md)）、フックの入った Claude Code プラグイン、CI の再利用ワークフローです。
 
 ## 使い方
 
@@ -13,10 +19,17 @@ claude plugin marketplace add aslan-company/dev-rules#main
 claude plugin install dev-rules@aslan
 ```
 
+Claude Code にまだ `poteto-mode` スキルがなければ、pstack も入れます。
+
+```sh
+claude plugin marketplace add cursor/plugins
+claude plugin install pstack@cursor-plugins
+```
+
 これで、この Mac のどのフォルダで Claude Code を開いても、次の2つが自動で効きます。呼び出す必要はありません。
 
 - 会話とサブエージェントの始めに、規約を Claude に読ませる。
-- 規約を破る操作（`develop` の上での commit、Closes のない PR、poteto-mode を読む前の編集など）を、その場で理由付きで止める。
+- 規約を破る操作（`develop` の上での commit、Closes のない PR など）を、その場で理由付きで止める。
 
 ### 新しいプロジェクトで1回だけ
 
@@ -38,10 +51,10 @@ Claude Code で `/dev-rules:init` を実行します。準備がまだのリポ�
 | ブランチは `develop` から `種類/issue番号-名前` で切る | フック、CI |
 | PR は `develop` 宛てで `Closes #番号` 付き、issue は実在して開いている | フック、CI |
 | マージはマージコミットだけ、CI が緑の PR だけ、`main` 宛ては人が | フック、GitHub の設定 |
-| poteto-mode を読み込んでから作業する | フック（会話の始めに読ませ、読む前の編集と commit を止める） |
+| poteto-mode で進める | 規約の文書だけ |
 | git フックを飛ばさない | フック |
 | 鍵や `.env` をコミットしない | フック、lefthook の gitleaks |
-| 設計を先に出して人の承認を得る | 規約の文書だけ |
+| 機能の実装は、その仕様の PR を人がマージしてから始める | 規約の文書だけ |
 | 仕様の PR（`spec/` のブランチ）は仕様の文書だけを変え、変えた仕様は「合意」にし、関わる仕様を見直す | CI |
 | 実装の PR では仕様を書き換えない（状態を「実装済み」にするだけ） | CI |
 | 実装済みの仕様の受け入れ条件には、ID を名前に持つテストがある | CI |
@@ -54,6 +67,20 @@ Claude Code で `/dev-rules:init` を実行します。準備がまだのリポ�
 マージの規約は、`gh pr merge`、GitHub の API でのマージ（`gh api`、`curl`）、GitHub の MCP の道具、pstack の `merge-gate` に効きます。どの PR をマージするのかフックに分からない時は、止めます。フックが読むのはコマンドの行だけなので、ほかのスクリプトの中で行うマージは見えません。
 
 人が GitHub の画面で行う操作（CI が赤い PR のマージなど）は、ブランチ保護がないと止められません。公開リポジトリと、有料プランの非公開リポジトリでは、CI のチェックを必須にできます。GitHub Free の非公開リポジトリではできないので、赤い PR も手でマージできてしまいます。
+
+### Claude Code の外で
+
+フックが動くのは Claude Code の中だけです。Codex などほかの道具や、人のターミナルでは次のとおりです。
+
+| 規約 | 効くもの |
+| --- | --- |
+| ブランチ名、PR の行き先、issue の参照 | CI |
+| 仕様の書式、仕様の PR の中身、受け入れ条件ごとのテスト、AI のレビュー | CI |
+| `main` と `develop` への直接 push、手元の PASS のない `spec/` の push、秘密情報を止める | lefthook（入れてあれば） |
+| マージコミットだけ | GitHub の設定 |
+| CI が緑の PR だけマージする | なし（ブランチ保護でチェックを必須にすれば効く） |
+| 仕様の PR と `main` 宛ての PR は人がマージする、指摘を外すのは人だけ | なし（マージの規約は `AGENTS.md` に書いてある） |
+| git フックを飛ばさない、`develop` から切る | なし（ブランチの規約は `AGENTS.md` に書いてある） |
 
 ## 仕様ファースト
 

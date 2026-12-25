@@ -9,7 +9,6 @@ export const DEFAULTS = {
   trunk: "develop",
   release: "main",
   branchTypes: ["spec", "feat", "fix", "docs", "ci", "chore", "refactor", "test", "perf", "build", "revert"],
-  potetoMode: true,
   lang: "en",
   spec: null,
 };
@@ -50,7 +49,6 @@ export function parseConfig(text, where) {
     typeof config.release === "string" &&
     Array.isArray(config.branchTypes) &&
     config.branchTypes.every((t) => typeof t === "string" && /^[a-z]+$/.test(t)) &&
-    typeof config.potetoMode === "boolean" &&
     (spec === null || (typeof spec.dir === "string" && strings(spec.paths) && strings(spec.testDirs) && typeof spec.testFile === "string"));
   if (!ok) throw new Error(say(LANGS.includes(config.lang) ? config.lang : "en").badShape(where));
   return config;

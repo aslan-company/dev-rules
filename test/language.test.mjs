@@ -10,14 +10,12 @@ import { collectDismissals, renderComment, renderIssue, renderReport, review as 
 import { decide } from "../scripts/lib/rules.mjs";
 import { checkPullRequest, isSpecPath, lintSpecs, parseSpec } from "../scripts/lib/spec.mjs";
 
-const POTETO = '{"type":"tool_use","name":"Skill","input":{"skill":"poteto-mode"}}';
 
 function commitOn(branch, config) {
-  const event = { tool_name: "Bash", tool_input: { command: "git commit -m x" }, cwd: "/repo", transcript_path: "/t.jsonl" };
+  const event = { tool_name: "Bash", tool_input: { command: "git commit -m x" }, cwd: "/repo" };
   return decide(event, {
     readRepo: () => ({ state: "managed", root: "/repo", branch, config }),
     lookupPullRequest: () => null,
-    readTranscript: () => POTETO,
   });
 }
 
@@ -64,11 +62,14 @@ describe("rules given at the start of a conversation", () => {
   test("LANG-04 lang en gives rules.md, with spec paths joined by commas", () => {
     const text = start({ lang: "en", spec: true });
     assert.match(text, /^# Development rules/);
+    assert.match(text, /PRs into `main` are the operator's items/);
+    assert.match(text, /Spec PRs are the operator's items too/);
     assert.match(text, /docs\/specs, docs\/domain, docs\/adr, docs\/glossary\.md/);
   });
   test("LANG-05 lang ja gives rules.ja.md and rules-spec.ja.md, with spec paths joined by 、", () => {
     const text = start({ lang: "ja", spec: true });
     assert.match(text, /^# 開発の規約/);
+    assert.match(text, /`main` 宛ての PR は、人が受け持つもの/);
     assert.match(text, /仕様が先、実装が後/);
     assert.match(text, /docs\/specs、docs\/domain、docs\/adr、docs\/glossary\.md/);
   });

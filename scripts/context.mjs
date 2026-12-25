@@ -26,7 +26,7 @@ const rules = (read(file("rules")) + (config.spec ? read(file("rules-spec")) : "
 
 const notes = [];
 if (hookEventName === "SubagentStart") {
-  notes.push(m.subagent());
+  // A subagent works on what it was handed; repository setup is for the main conversation.
 } else if (repo.state === "broken") {
   notes.push(m.brokenNote(configError));
 } else if (repo.state === "unmanaged") {
