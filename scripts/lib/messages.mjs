@@ -22,21 +22,23 @@ const en = {
     'Name this work\'s issue in the PR body as "Closes #number" ("Refs #number" for a release or a partial step). Pass the body with --body or --body-file <file>. If there is no issue, open one first.',
   mergeCommitOnly: () => "Merge with a merge commit only. Use --merge.",
   noAdminAuto: () => "Do not use --admin or --auto. Merge once you have seen CI turn green.",
+  mergeUnchecked: () =>
+    "Merge with gh pr merge <number> --merge, or with gh api and the PR's number. The rules cannot check the PR when it is merged this way. A person merges spec PRs and releases.",
   prUnreadable: () => "Could not read the PR to merge. Check its base and CI with gh pr view, then try again.",
   releaseByHuman: (release) => `A person merges PRs into ${release} (releases). Do not merge it; ask a person to.`,
+  specPushNeedsPass: () =>
+    "Run the local spec review first (node <dev-rules>/scripts/spec-review.mjs --local) and fix its findings. A spec/ branch is pushed only once the review passes for the tree you push. If a person's decision is needed, ask the person: only they push with DEV_RULES_SPEC_DECISION=1.",
+  specDecisionByHuman: () =>
+    "Only a person pushes with DEV_RULES_SPEC_DECISION=1. Show the person the findings and what needs deciding, and let them push and open the PR as a draft.",
   specByHuman: () => "A person merges spec PRs (the merge is the agreement on the spec). Do not merge it; ask a person to.",
   ciNotRun: () => "CI has not run on this PR yet. Merge once CI is green.",
   ciNotGreen: (names) => `CI is not green (${names.join(", ")}). Check with gh pr checks and merge once everything is green.`,
   keepHooks: () => "Do not write settings that turn off the rules' hooks. To change the rules, open a PR in the dev-rules repository.",
-  potetoOff: () => "Do not turn off potetoMode. Talk to a person if it needs to change.",
-  poteto: () =>
-    "In this repository, load the poteto-mode skill and follow its playbook before working. Call poteto-mode with the Skill tool, then try again.",
   brokenRepo: (error, file) => `${error}. Until ${file} is fixed, commit, push, and creating or merging PRs are blocked.`,
   dismiss: () =>
     "Only a person may dismiss a spec finding with /spec-dismiss. If you think a finding is wrong, ask a person, with your reason. If it is right, fix the spec.",
 
   // Start of a conversation.
-  subagent: () => "You are a subagent. Before working, read the poteto-mode skill's SKILL.md and follow its steps.",
   brokenNote: (error) => `${error}. Fix this first. Until then, commit, push, and creating or merging PRs are blocked.`,
   unmanaged: () =>
     "This repository has no rules setup (.dev-rules.json) yet. Before starting work, suggest to the person that they set it up with /dev-rules:init.",
@@ -45,7 +47,7 @@ const en = {
   // Settings.
   badJson: (where, message) => `Cannot read ${where} as JSON: ${message}`,
   badShape: (where) =>
-    `${where} has the wrong shape (trunk and release are strings, branchTypes is an array of lowercase words, potetoMode is true or false, lang is "en" or "ja", and spec has dir and testFile as strings and paths and testDirs as arrays of strings)`,
+    `${where} has the wrong shape (trunk and release are strings, branchTypes is an array of lowercase words, lang is "en" or "ja", and spec has dir and testFile as strings and paths and testDirs as arrays of strings)`,
   notGitRepo: () => "Run this inside a git repository",
   noMergeBase: (base) => `Cannot find a common ancestor of ${base} and the current commit (fetch ${base} with git fetch)`,
 
@@ -66,6 +68,7 @@ const en = {
   badKind: (v, id, kind) => `${id}: kind "${kind}" must be one of ${Object.keys(v.kinds).join(", ")}`,
   badMethod: (v, id, method) => `${id}: test "${method}" must be one of ${Object.keys(v.methods).join(", ")}`,
   noRows: () => "The acceptance table has no rows",
+  emptyCell: (id, column) => `${id}: fill in "${column}"`,
   needErrorRow: (v) => `Add at least one ${v.kindName.error} or ${v.kindName.boundary} row`,
   needPermissionRow: (v) => `Add at least one ${v.kindName.permission} row`,
   noTest: (id) => `${id}: no test has this ID in its name`,
@@ -75,8 +78,9 @@ const en = {
   specPrPaths: (paths) =>
     `A spec PR may change only ${paths.join(", ")}. Change code and tests in an implementation PR after the spec is merged`,
   specPrAgreed: (v) => `Set the state of a spec changed in a spec PR to "${v.stateName.agreed}". The merge is the agreement`,
-  specPrRelated: (other) =>
-    `Review the related spec ${other} in this PR too. If it needs no change, write "No impact: ${other} reason" in the PR body`,
+  specPrRelated: (other, memo) =>
+    `Review the related spec ${other} in this PR too. If it needs no change, write "No impact: ${other} reason" in the change memo ${memo}`,
+  specPrVersion: (v) => `This PR changes the spec beyond its state line, so change "- ${v.version}:" too`,
   aroundSpecs: () =>
     "Change the documents around the specs (glossary, domain notes, ADRs, and so on) in a PR from a spec/ branch too. That is where they are checked against the whole spec set",
   specAdded: () => "Add specs in a PR from a spec/ branch",
@@ -99,9 +103,6 @@ const en = {
   cannotStart: (message) => `Could not start Claude Code: ${message}`,
   noAnswer: (message) => `The Claude Code review returned no answer: ${message}`,
   dryRun: (docs, chars, dismissed) => `spec-review: ${docs} documents, ${chars} characters of diff, ${dismissed} dismissed findings`,
-  reuse: () => "spec-review: the specs, the body, and the dismissed findings are the same as last time, so the last review is reused",
-  findingLine: (f) => `✗ ${f.id} (${f.kind}) ${f.specs.join(", ")}: ${f.summary}\n  ${f.detail}\n  Fix: ${f.suggestion}`,
-  reviewSummary: (findings, dismissed) => `spec-review: ${findings} findings, ${dismissed} dismissed findings`,
 };
 
 const ja = {
@@ -122,20 +123,22 @@ const ja = {
     "PR の本文に、この作業の issue を「Closes #番号」で書いてください（リリースや途中の分割なら「Refs #番号」）。本文は --body か --body-file <ファイル> で渡してください。issue がなければ先に立ててください。",
   mergeCommitOnly: () => "マージはマージコミットだけです。--merge を使ってください。",
   noAdminAuto: () => "--admin と --auto は使わないでください。CI が緑になったのを確かめてからマージしてください。",
+  mergeUnchecked: () =>
+    "マージは gh pr merge <番号> --merge か、PR の番号を付けた gh api で行ってください。この方法では、規約が PR の状態を確かめられません。仕様の PR とリリースは人がマージします。",
   prUnreadable: () => "マージする PR の状態を読めませんでした。gh pr view で行き先と CI を確かめてから、もう一度試してください。",
   releaseByHuman: (release) => `${release} への PR（リリース）は人がマージします。Claude はマージせず、人に頼んでください。`,
+  specPushNeedsPass: () =>
+    "先に手元の仕様のレビュー（node <dev-rules>/scripts/spec-review.mjs --local）を走らせ、指摘を直してください。spec/ のブランチは、push するツリーでレビューが PASS してから push します。人の判断が要る時は人に頼んでください。DEV_RULES_SPEC_DECISION=1 を付けて push できるのは人だけです。",
+  specDecisionByHuman: () =>
+    "DEV_RULES_SPEC_DECISION=1 を付けた push は人だけが行います。指摘と決めることを人に見せ、人に push と Draft の PR を頼んでください。",
   specByHuman: () => "仕様の PR は人がマージします（マージが仕様の合意になるため）。Claude はマージせず、人に頼んでください。",
   ciNotRun: () => "この PR の CI がまだ動いていません。CI が緑になってからマージしてください。",
   ciNotGreen: (names) => `CI が緑ではありません（${names.join("、")}）。gh pr checks で確かめ、全部緑になってからマージしてください。`,
   keepHooks: () => "規約のフックを切る設定は書かないでください。規約を変えたい時は dev-rules リポジトリに PR を出してください。",
-  potetoOff: () => "potetoMode を切らないでください。変えたい時は人に相談してください。",
-  poteto: () =>
-    "このリポジトリでは、作業の前に poteto-mode スキルを読み込み、その手順書（playbook）に沿って進める決まりです。Skill ツールで poteto-mode を呼んでから、もう一度試してください。",
   brokenRepo: (error, file) => `${error}。${file} を直すまで、commit、push、PR の作成とマージはできません。`,
   dismiss: () =>
     "/spec-dismiss で仕様の指摘を外せるのは人だけです。指摘が誤りだと思う時は、理由を添えて人に頼んでください。指摘が正しい時は仕様を直してください。",
 
-  subagent: () => "あなたはサブエージェントです。作業の前に poteto-mode スキルの SKILL.md を読み、その手順に沿ってください。",
   brokenNote: (error) => `${error}。最初にこれを直してください。直すまで commit、push、PR の作成とマージは止まります。`,
   unmanaged: () =>
     "このリポジトリには、まだ規約の準備（.dev-rules.json）がありません。作業を始める前に、/dev-rules:init で準備することを人に提案してください。",
@@ -143,7 +146,7 @@ const ja = {
 
   badJson: (where, message) => `${where} を JSON として読めません: ${message}`,
   badShape: (where) =>
-    `${where} の形が違います（trunk と release は文字列、branchTypes は小文字の英字の配列、potetoMode は true か false、lang は "en" か "ja"、spec は dir・testFile が文字列で paths・testDirs が文字列の配列）`,
+    `${where} の形が違います（trunk と release は文字列、branchTypes は小文字の英字の配列、lang は "en" か "ja"、spec は dir・testFile が文字列で paths・testDirs が文字列の配列）`,
   notGitRepo: () => "git リポジトリの中で実行してください",
   noMergeBase: (base) => `${base} と今のコミットの共通の祖先が見つかりません（git fetch で ${base} を取ってきてください）`,
 
@@ -163,6 +166,7 @@ const ja = {
   badKind: (v, id, kind) => `${id}: 種別「${kind}」は ${Object.keys(v.kinds).join("・")} のどれかにしてください`,
   badMethod: (v, id, method) => `${id}: テスト「${method}」は ${Object.keys(v.methods).join("・")} のどれかにしてください`,
   noRows: () => "受け入れ条件の行がありません",
+  emptyCell: (id, column) => `${id}: 「${column}」が空です`,
   needErrorRow: (v) => `${v.kindName.error}か${v.kindName.boundary}の行が1つ以上必要です`,
   needPermissionRow: (v) => `${v.kindName.permission}の行が1つ以上必要です`,
   noTest: (id) => `${id}: この ID を名前に持つテストがありません`,
@@ -171,8 +175,9 @@ const ja = {
   specPrPaths: (paths) =>
     `仕様の PR で変えてよいのは ${paths.join("、")} だけです。コードやテストは、仕様をマージした後の実装の PR で変えてください`,
   specPrAgreed: (v) => `仕様の PR で変えた仕様は、状態を「${v.stateName.agreed}」にしてください。マージが合意になります`,
-  specPrRelated: (other) =>
-    `関わる仕様 ${other} を一緒に見直してください。直す必要がなければ、PR の本文に「影響なし: ${other} 理由」と書いてください`,
+  specPrRelated: (other, memo) =>
+    `関わる仕様 ${other} を一緒に見直してください。直す必要がなければ、変更メモ ${memo} に「影響なし: ${other} 理由」と書いてください`,
+  specPrVersion: (v) => `状態の行のほかも変えたので、「- ${v.version}:」も変えてください`,
   aroundSpecs: () =>
     "仕様のまわりの文書（用語集、ドメインの説明、ADR など）も、spec/ のブランチの PR で変えてください。そこで仕様一式との突き合わせを受けます",
   specAdded: () => "仕様の追加は spec/ のブランチの PR で行ってください",
@@ -193,9 +198,6 @@ const ja = {
   cannotStart: (message) => `Claude Code を起動できませんでした: ${message}`,
   noAnswer: (message) => `Claude Code のレビューが答えを返しませんでした: ${message}`,
   dryRun: (docs, chars, dismissed) => `spec-review: 文書 ${docs} 件、差分 ${chars} 文字、外した指摘 ${dismissed} 件`,
-  reuse: () => "spec-review: 仕様も本文も外した指摘も前回と同じなので、前回のレビューを使います",
-  findingLine: (f) => `✗ ${f.id}（${f.kind}）${f.specs.join("、")}: ${f.summary}\n  ${f.detail}\n  直し方: ${f.suggestion}`,
-  reviewSummary: (findings, dismissed) => `spec-review: 指摘 ${findings} 件、外した指摘 ${dismissed} 件`,
 };
 
 export const MESSAGES = { en, ja };

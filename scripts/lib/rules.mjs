@@ -4,12 +4,12 @@ import { basename, dirname, resolve } from "node:path";
 import { branchPattern, CONFIG_FILE, protectedBranches } from "./repo.mjs";
 import { say } from "./messages.mjs";
 import { dismissesFinding } from "./review.mjs";
+import { branchUpdate, isMergeTool, mergeAttempt, toolMerge } from "./merge.mjs";
 import { commands, flagValue, ghInvocation, gitInvocation, hasFlag, hasShortFlag, positionals } from "./shell.mjs";
 
 const ISSUE_REFERENCE = /\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):? +#\d+/i;
 const SECRET_FILE = /^(\.env(\..+)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|id_(rsa|ed25519|ecdsa)(\..*)?|credentials\.json|service-account.*\.json)$/;
 const SECRET_FILE_ALLOWED = /(^\.env(\..+)?\.(example|sample|template)$)|\.pub$/;
-const POTETO_LOADED = [/"skill":"(?:[\w-]+:)?poteto-mode"/, /<command-name>\/?(?:[\w-]+:)?poteto-mode<\/command-name>/];
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 function isSecretFile(path) {
@@ -101,6 +101,21 @@ function branchAfter(git) {
   return rest.length === 1 ? rest[0].replace(/^origin\//, "") : undefined;
 }
 
+// Why this merge must not happen, or null. The attempt comes from merge.mjs, whatever tool it was made with.
+function refuseMerge({ target, repoName, method, auto, unchecked }, { repo, lookupPullRequest, cwd, m }) {
+  if (unchecked) return m.mergeUnchecked();
+  if (method !== "merge") return m.mergeCommitOnly();
+  if (auto) return m.noAdminAuto();
+  const pr = lookupPullRequest(target, repoName, cwd);
+  if (!pr) return m.prUnreadable();
+  if (pr.baseRefName === repo.config.release) return m.releaseByHuman(repo.config.release);
+  if (repo.config.spec && pr.headRefName?.startsWith("spec/")) return m.specByHuman();
+  const checks = pr.statusCheckRollup ?? [];
+  if (checks.length === 0) return m.ciNotRun();
+  const notGreen = checks.filter((c) => !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion || c.state));
+  return notGreen.length > 0 ? m.ciNotGreen(notGreen.map((c) => c.name ?? c.context)) : null;
+}
+
 // Each rule looks at one simple command and returns the reason to stop it, or null.
 const bashRules = [
   {
@@ -141,12 +156,41 @@ const bashRules = [
   {
     id: "no-push-to-protected-branch",
     appliesTo: ["managed"],
-    check({ git, repo, m }) {
-      if (git?.sub !== "push") return null;
+    check({ cmd, git, repo, m }) {
       const blocked = protectedBranches(repo.config);
+      const updated = branchUpdate(cmd);
+      if (updated && (updated.branch === undefined || blocked.includes(updated.branch))) {
+        return m.pushToProtected(updated.branch ?? repo.config.trunk, repo.config.trunk);
+      }
+      if (git?.sub !== "push") return null;
       const hit = pushDestinations(git.args, repo.branch).find((d) => d === "*" || blocked.includes(d));
       if (!hit) return null;
       return m.pushToProtected(hit === "*" ? undefined : hit, repo.config.trunk);
+    },
+  },
+  {
+    id: "spec-decision-push-by-human",
+    appliesTo: ["managed"],
+    check({ git, env, repo, m }) {
+      if (git?.sub !== "push" || !repo.config.spec || env.DEV_RULES_SPEC_DECISION === undefined) return null;
+      return m.specDecisionByHuman();
+    },
+  },
+  {
+    id: "spec-push-needs-local-pass",
+    appliesTo: ["managed"],
+    check({ git, repo, localReview, m }) {
+      if (git?.sub !== "push" || !repo.config.spec) return null;
+      const valueFlags = ["--repo", "-o", "--push-option", "--receive-pack", "--exec"];
+      const [, ...refspecs] = positionals(git.args, valueFlags);
+      const pushed = refspecs.length === 0 ? [[repo.branch, repo.branch]] : refspecs.map((spec) => {
+        const [src, dest = src] = spec.replace(/^\+/, "").split(":");
+        const local = src === "HEAD" ? repo.branch : src;
+        return [local, dest.replace(/^refs\/heads\//, "").replace(/^HEAD$/, repo.branch ?? "HEAD")];
+      });
+      const spec = pushed.find(([, dest]) => dest?.startsWith("spec/"));
+      if (!spec) return null;
+      return localReview(git.cwd ?? repo.root, spec[0] ?? "HEAD")?.result === "PASS" ? null : m.specPushNeedsPass();
     },
   },
   {
@@ -196,20 +240,8 @@ const bashRules = [
     id: "merge-only-green-with-merge-commit",
     appliesTo: ["managed"],
     check({ cmd, repo, lookupPullRequest, m }) {
-      const gh = ghInvocation(cmd);
-      if (gh?.group !== "pr" || gh.action !== "merge") return null;
-      if (hasFlag(gh.args, ["--squash", "-s", "--rebase", "-r"])) return m.mergeCommitOnly();
-      if (hasFlag(gh.args, ["--admin", "--auto"])) return m.noAdminAuto();
-      const valueFlags = ["--body", "-b", "--body-file", "-F", "--subject", "-t", "--match-head-commit", "--author-email", "-A", "--repo", "-R"];
-      const target = positionals(gh.args, valueFlags)[0];
-      const pr = lookupPullRequest(target, flagValue(gh.args, ["--repo", "-R"]), cmd.cwd);
-      if (!pr) return m.prUnreadable();
-      if (pr.baseRefName === repo.config.release) return m.releaseByHuman(repo.config.release);
-      if (repo.config.spec && pr.headRefName?.startsWith("spec/")) return m.specByHuman();
-      const checks = pr.statusCheckRollup ?? [];
-      if (checks.length === 0) return m.ciNotRun();
-      const notGreen = checks.filter((c) => !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion || c.state));
-      return notGreen.length > 0 ? m.ciNotGreen(notGreen.map((c) => c.name ?? c.context)) : null;
+      const attempt = mergeAttempt(cmd, (path) => readText(cmd.cwd, path));
+      return attempt && refuseMerge(attempt, { repo, lookupPullRequest, cwd: cmd.cwd, m });
     },
   },
 ];
@@ -221,19 +253,7 @@ function keepRulesOn(input, m) {
   if (/"disableAllHooks"\s*:\s*true/.test(text) || /"dev-rules@[\w-]+"\s*:\s*false/.test(text)) {
     return m.keepHooks();
   }
-  if (basename(path) === CONFIG_FILE && /"potetoMode"\s*:\s*false/.test(text)) {
-    return m.potetoOff();
-  }
   return null;
-}
-
-function potetoRule({ event, repo, readTranscript, potetoMarked }) {
-  if (repo.state !== "managed" || !repo.config.potetoMode) return null;
-  if (event.agent_id) return null;
-  if (potetoMarked(event.session_id)) return null;
-  const transcript = readTranscript(event.transcript_path);
-  if (transcript !== null && POTETO_LOADED.some((p) => p.test(transcript))) return null;
-  return say(repo.config.lang).poteto();
 }
 
 function brokenRepoRule({ cmd, git, repo }) {
@@ -243,7 +263,8 @@ function brokenRepoRule({ cmd, git, repo }) {
   return say("en").brokenRepo(repo.error, CONFIG_FILE);
 }
 
-export function decide(event, { readRepo: read, lookupPullRequest, readTranscript, potetoMarked = () => false, listAdded = () => [] }) {
+// localReview(cwd, ref): the local review recorded for the tree of ref (.git/dev-rules/<tree>.json), or null.
+export function decide(event, { readRepo: read, lookupPullRequest, listAdded = () => [], localReview = () => null }) {
   const readRepo = (path) => {
     try {
       return read(path);
@@ -262,15 +283,23 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
     const path = input.file_path ?? input.notebook_path;
     const fileRepo = readRepo(path ? dirname(resolve(event.cwd, path)) : event.cwd);
     const reason = keepRulesOn(input, say(langOf(fileRepo)));
-    if (reason) return { rule: "keep-rules-on", reason };
-    const poteto = potetoRule({ event, repo: fileRepo, readTranscript, potetoMarked });
-    return poteto ? { rule: "poteto-mode-first", reason: poteto } : null;
+    return reason ? { rule: "keep-rules-on", reason } : null;
   }
 
+  if (isMergeTool(tool)) {
+    const repo = readRepo(event.cwd);
+    if (repo.state === "broken") return { rule: "readable-config", reason: say("en").brokenRepo(repo.error, CONFIG_FILE) };
+    if (repo.state !== "managed") return null;
+    const reason = refuseMerge(toolMerge(tool, input), { repo, lookupPullRequest, cwd: event.cwd, m: say(langOf(repo)) });
+    return reason ? { rule: "merge-only-green-with-merge-commit", reason } : null;
+  }
   if (tool !== "Bash") return null;
   const repos = new Map();
   const branchMoves = new Map();
+  const exported = {};
   for (const cmd of commands(input.command ?? "", event.cwd)) {
+    if (cmd.words.length === 0) Object.assign(exported, cmd.env);
+    const env = { ...exported, ...cmd.env };
     const git = gitInvocation(cmd);
     const cwd = git?.cwd ?? cmd.cwd;
     if (!repos.has(cwd)) repos.set(cwd, readRepo(cwd));
@@ -283,12 +312,8 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
     }
     for (const rule of bashRules) {
       if (!rule.appliesTo.includes(repo.state)) continue;
-      const reason = rule.check({ cmd, git, repo, lookupPullRequest, listAdded, m: say(langOf(repo)) });
+      const reason = rule.check({ cmd, git, env, repo, lookupPullRequest, listAdded, localReview, m: say(langOf(repo)) });
       if (reason) return { rule: rule.id, reason };
-    }
-    if (git?.sub === "commit") {
-      const reason = potetoRule({ event, repo, readTranscript, potetoMarked });
-      if (reason) return { rule: "poteto-mode-first", reason };
     }
     const moved = branchAfter(git);
     if (moved !== undefined && found.root) branchMoves.set(found.root, moved);

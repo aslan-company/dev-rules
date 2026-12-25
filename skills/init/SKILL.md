@@ -5,7 +5,7 @@ description: Sets up the dev-rules rules in a new repository, or in one that has
 
 # Set up the rules
 
-Add the dev-rules rules to a repository. Load poteto-mode first and follow its steps. Skip any step that is already done (running this more than once gives the same result).
+Add the dev-rules rules to a repository. Skip any step that is already done (running this more than once gives the same result).
 
 The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
 
@@ -25,7 +25,7 @@ The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`.
    - `AGENTS.md` (fill in "About this repository" for the repository) and `CLAUDE.md`. For Japanese, copy `AGENTS.ja.md` as `AGENTS.md` instead
    - `extraKnownMarketplaces` and `enabledPlugins` in `.claude/settings.json`
    - `.github/workflows/pr-rules.yml` and `.github/workflows/spec-review.yml`. spec-review runs Claude Code on a subscription. Ask the person to run `claude setup-token` on their own machine and register the token it prints as `CLAUDE_CODE_OAUTH_TOKEN` under the repository's Settings → Secrets and variables → Actions (Claude does not touch the token).
-   - The two jobs in `lefthook.yml` and `.lefthook/pre-push/protect-branches.sh`. If you renamed trunk or release, change the branch names in the script to match. If lefthook is not installed, ask the person to run `brew install lefthook gitleaks`, then run `lefthook install` once it is in.
+   - The jobs in `lefthook.yml`, `.lefthook/pre-push/protect-branches.sh`, and `.lefthook/pre-push/spec-review-gate.sh` (it stops a spec/ branch push without a local spec review PASS). If you renamed trunk or release, change the branch names in the script to match. If lefthook is not installed, ask the person to run `brew install lefthook gitleaks`, then run `lefthook install` once it is in.
    - If the repository has a linter or formatter, add it to lefthook's pre-commit and to CI. If not, suggest one that fits the language to the person.
 7. **Open a PR.** Target `develop`, with `Closes #<issue-number>` in the body. Once CI is green, merge it with a merge commit.
 

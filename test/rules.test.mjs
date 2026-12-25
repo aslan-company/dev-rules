@@ -3,18 +3,15 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { DEFAULTS, SPEC_DEFAULTS } from "../scripts/lib/repo.mjs";
+import { DEFAULTS, parseConfig, SPEC_DEFAULTS } from "../scripts/lib/repo.mjs";
 import { decide } from "../scripts/lib/rules.mjs";
 
-const POTETO = '{"type":"tool_use","name":"Skill","input":{"skill":"poteto-mode"}}';
-
-function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, marked = [], pr = null, agent, config = DEFAULTS } = {}) {
-  const event = { tool_name: tool, tool_input: input, cwd: "/repo", session_id: "s1", transcript_path: "/t.jsonl", agent_id: agent };
+function run(tool, input, { branch = "feat/12-login", state = "managed", pr = null, config = DEFAULTS, local = null } = {}) {
+  const event = { tool_name: tool, tool_input: input, cwd: "/repo", session_id: "s1" };
   return decide(event, {
     readRepo: () => (state === "not-git" ? { state } : { state, root: "/repo", branch, config }),
     lookupPullRequest: () => pr,
-    readTranscript: () => transcript,
-    potetoMarked: (sessionId) => marked.includes(sessionId),
+    localReview: () => local,
   });
 }
 
@@ -150,28 +147,16 @@ describe("merging", () => {
   });
 });
 
-describe("poteto-mode first", () => {
-  test("editing before loading poteto-mode is stopped", () => {
-    assert.equal(rule(run("Edit", { file_path: "/repo/a.ts", new_string: "x" }, { transcript: "" })), "poteto-mode-first");
-    assert.equal(rule(bash("git commit -m x", { transcript: "" })), "poteto-mode-first");
+describe("poteto-mode is not a gate", () => {
+  test("editing and committing need no record of a loaded skill", () => {
+    assert.equal(run("Edit", { file_path: "/repo/a.ts", new_string: "x" }), null);
+    assert.equal(bash("git commit -m x"), null);
   });
-  test("a typed /poteto-mode counts as loaded", () => {
-    const typed = "<command-name>/poteto-mode</command-name>";
-    assert.equal(run("Write", { file_path: "/repo/a.ts", content: "x" }, { transcript: typed }), null);
-  });
-  test("subagents are briefed at start instead of checked", () => {
-    assert.equal(run("Edit", { file_path: "/repo/a.ts", new_string: "x" }, { transcript: "", agent: "a1" }), null);
-  });
-  test("outside a managed repository nothing is required", () => {
-    assert.equal(run("Edit", { file_path: "/tmp/a.ts", new_string: "x" }, { transcript: "", state: "unmanaged" }), null);
-  });
-  test("without a transcript file, the session's recorded load counts", () => {
-    assert.equal(bash("git commit -m x", { transcript: null, marked: ["s1"] }), null);
-    assert.equal(run("Edit", { file_path: "/repo/a.ts", new_string: "x" }, { transcript: null, marked: ["s1"] }), null);
-  });
-  test("without a transcript file or a record for this session, commits are stopped", () => {
-    assert.equal(rule(bash("git commit -m x", { transcript: null })), "poteto-mode-first");
-    assert.equal(rule(bash("git commit -m x", { transcript: null, marked: ["other-session"] })), "poteto-mode-first");
+  test("a config that still has potetoMode is accepted", () => {
+    for (const potetoMode of [true, false]) {
+      assert.equal(parseConfig(JSON.stringify({ trunk: "develop", potetoMode }), ".dev-rules.json").trunk, "develop");
+    }
+    assert.equal(run("Edit", { file_path: "/repo/.dev-rules.json", new_string: '"potetoMode": false' }), null);
   });
 });
 
@@ -208,13 +193,12 @@ describe("review findings", () => {
   test("a broken .dev-rules.json stops publishing but still allows fixing it", () => {
     const broken = (command) =>
       decide(
-        { tool_name: "Bash", tool_input: { command }, cwd: "/repo", transcript_path: "/t" },
+        { tool_name: "Bash", tool_input: { command }, cwd: "/repo" },
         {
           readRepo: () => {
             throw new Error(".dev-rules.json を JSON として読めません");
           },
           lookupPullRequest: () => null,
-          readTranscript: () => POTETO,
         },
       );
     assert.equal(rule(broken("git commit -m x")), "readable-config");
@@ -251,7 +235,7 @@ describe("review findings", () => {
   test("the settings guard looks only at settings files, wherever the session runs", () => {
     assert.equal(run("Write", { file_path: "/repo/test/rules.test.mjs", content: '"disableAllHooks": true' }), null);
     const outside = { tool_name: "Write", tool_input: { file_path: "/repo/.claude/settings.json", content: '{ "disableAllHooks": true }' }, cwd: "/private/tmp" };
-    const verdict = decide(outside, { readRepo: () => ({ state: "not-git" }), lookupPullRequest: () => null, readTranscript: () => "" });
+    const verdict = decide(outside, { readRepo: () => ({ state: "not-git" }), lookupPullRequest: () => null });
     assert.equal(rule(verdict), "keep-rules-on");
   });
 
@@ -263,11 +247,10 @@ describe("review findings", () => {
 
   test("bulk adds that pick up a secret file are stopped", () => {
     const verdict = decide(
-      { tool_name: "Bash", tool_input: { command: "git add -A" }, cwd: "/repo", transcript_path: "/t" },
+      { tool_name: "Bash", tool_input: { command: "git add -A" }, cwd: "/repo" },
       {
         readRepo: () => ({ state: "managed", root: "/repo", branch: "feat/12-login", config: DEFAULTS }),
         lookupPullRequest: () => null,
-        readTranscript: () => POTETO,
         listAdded: () => ["src/a.ts", ".env"],
       },
     );
@@ -325,5 +308,24 @@ describe("spec findings", () => {
     writeFileSync(join(dir, "x.test.mjs"), `${dismissal}\n`);
     assert.equal(bash(`git add ${join(dir, "x.test.mjs")} && git commit -m "test: x"`), null);
     assert.equal(bash('gh pr comment 12 --body "人が `/spec-dismiss F番号 理由` で外せます"'), null);
+  });
+});
+
+describe("spec push gate", () => {
+  const config = { ...DEFAULTS, spec: SPEC_DEFAULTS };
+  const on = (local) => ({ branch: "spec/12-booking", config, local });
+  test("REVIEW-15 a push from a spec/ branch without a local PASS for its tree is stopped", () => {
+    assert.equal(rule(bash("git push -u origin spec/12-booking", on(null))), "spec-push-needs-local-pass");
+    assert.equal(rule(bash("git push", on({ result: "FAIL" }))), "spec-push-needs-local-pass");
+    assert.match(bash("git push", on(null)).reason, /spec-review\.mjs --local/);
+    assert.equal(bash("git push -u origin spec/12-booking", on({ result: "PASS" })), null);
+  });
+  test("REVIEW-16 Claude cannot push with DEV_RULES_SPEC_DECISION=1", () => {
+    assert.equal(rule(bash("DEV_RULES_SPEC_DECISION=1 git push", on(null))), "spec-decision-push-by-human");
+    assert.equal(rule(bash("export DEV_RULES_SPEC_DECISION=1 && git push", on({ result: "PASS" }))), "spec-decision-push-by-human");
+  });
+  test("other branches, and repositories without specs, are not gated", () => {
+    assert.equal(bash("git push -u origin feat/12-login", { config, local: null }), null);
+    assert.equal(bash("git push", { branch: "spec/12-booking", local: null }), null);
   });
 });
