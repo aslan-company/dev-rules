@@ -7,7 +7,8 @@ Key points:
 - Start work from an issue, and branch from `develop` as `type/issue-number-short-name`.
 - PRs target `develop`, with `Closes #number` in the body. `main` is for releases only, and a human merges the PR from `develop`.
 - Merge commits only. Merge only PRs whose CI is all green.
-- At the start of any work, load the poteto-mode skill and follow its playbook.
+- A human merges spec PRs (`spec/` branches). Do not implement a feature before its spec PR is merged.
+- For how to design, write, debug and verify code, follow pstack: load the poteto-mode skill at the start of any work and follow its playbook.
 
 ## About this repository
 

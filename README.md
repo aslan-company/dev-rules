@@ -2,7 +2,13 @@
 
 English | [日本語](README.ja.md)
 
-Development rules ([rules.md](rules.md)), a Claude Code plugin that enforces them, and reusable CI workflows.
+An extension of [pstack](https://github.com/cursor/plugins/tree/main/pstack). It has three jobs:
+
+- **Spec first.** A person approves the spec before implementation starts.
+- **Consistency and traceability.** Specs are reviewed against each other, and each acceptance criterion links to a test.
+- **Enforcement.** CI and hooks stop anyone from skipping those gates, and check a few Git rules.
+
+How to design, write, refactor, debug and verify code is pstack's job. This repository holds the rules Claude reads ([rules.md](rules.md)), a Claude Code plugin with the hooks, and reusable CI workflows.
 
 ## Usage
 
@@ -13,10 +19,17 @@ claude plugin marketplace add aslan-company/dev-rules#main
 claude plugin install dev-rules@aslan
 ```
 
+Install pstack too, unless your Claude Code already has the `poteto-mode` skill:
+
+```sh
+claude plugin marketplace add cursor/plugins
+claude plugin install pstack@cursor-plugins
+```
+
 After this, the following two things work automatically whenever you open Claude Code in any folder on this Mac. You do not need to call anything.
 
 - At the start of each conversation and subagent, Claude reads the rules.
-- Operations that break the rules (a commit on `develop`, a PR without `Closes`, an edit before poteto-mode is loaded, and so on) are stopped on the spot, with the reason.
+- Operations that break the rules (a commit on `develop`, a PR without `Closes`, and so on) are stopped on the spot, with the reason.
 
 ### Once per new project
 
@@ -38,10 +51,10 @@ Open a PR in this repository. Once it is merged into `develop` and released to `
 | Branch from `develop` as `type/issue-number-name` | Hook, CI |
 | PRs target `develop` and include `Closes #number`; the issue exists and is open | Hook, CI |
 | Merge commits only, only PRs with green CI, and a human merges into `main` | Hook, GitHub settings |
-| Load poteto-mode before working | Hook (loads it at the start of the conversation and blocks edits and commits before it is read) |
+| Work in poteto-mode | Rules document only |
 | Do not skip git hooks | Hook |
 | Do not commit keys or `.env` | Hook, gitleaks in lefthook |
-| Present the design first and get human approval | Rules document only |
+| Do not implement a feature before a human merges its spec PR | Rules document only |
 | A spec PR (`spec/` branch) changes only spec documents, sets changed specs to 合意 (agreed), and reviews related specs | CI |
 | An implementation PR does not rewrite specs (it only sets the state to 実装済み, implemented) | CI |
 | Each acceptance criterion of an implemented spec has a test with its ID in the name | CI |
@@ -52,6 +65,20 @@ Open a PR in this repository. Once it is merged into `develop` and released to `
 | A human merges spec PRs | Hook |
 
 Operations people do in the GitHub web UI (such as merging a PR with red CI) cannot be blocked without branch protection. Public repositories, and private ones on a paid GitHub plan, can make the CI checks required. Private repositories on GitHub Free cannot, so a red PR can still be merged there by hand.
+
+### Outside Claude Code
+
+The hooks run only in Claude Code. In another tool, such as Codex, or in a person's terminal:
+
+| Rule | What still enforces it |
+| --- | --- |
+| Branch name, PR target, issue reference | CI |
+| Spec format, contents of spec PRs, a test for each acceptance criterion, the AI review | CI |
+| No direct push to `main` or `develop`, no `spec/` push without a local PASS, no secrets | lefthook, once it is installed |
+| Merge commits only | GitHub settings |
+| Merge only PRs with green CI | Nothing, unless branch protection requires the checks |
+| A human merges spec PRs and PRs into `main`; only a person dismisses a finding | Nothing. `AGENTS.md` states the merge rule |
+| Do not skip git hooks, branch from `develop` | Nothing. `AGENTS.md` states the branch rule |
 
 ## Spec first
 

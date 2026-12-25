@@ -9,7 +9,6 @@ import { commands, flagValue, ghInvocation, gitInvocation, hasFlag, hasShortFlag
 const ISSUE_REFERENCE = /\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?):? +#\d+/i;
 const SECRET_FILE = /^(\.env(\..+)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|id_(rsa|ed25519|ecdsa)(\..*)?|credentials\.json|service-account.*\.json)$/;
 const SECRET_FILE_ALLOWED = /(^\.env(\..+)?\.(example|sample|template)$)|\.pub$/;
-const POTETO_LOADED = [/"skill":"(?:[\w-]+:)?poteto-mode"/, /<command-name>\/?(?:[\w-]+:)?poteto-mode<\/command-name>/];
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 function isSecretFile(path) {
@@ -246,19 +245,7 @@ function keepRulesOn(input, m) {
   if (/"disableAllHooks"\s*:\s*true/.test(text) || /"dev-rules@[\w-]+"\s*:\s*false/.test(text)) {
     return m.keepHooks();
   }
-  if (basename(path) === CONFIG_FILE && /"potetoMode"\s*:\s*false/.test(text)) {
-    return m.potetoOff();
-  }
   return null;
-}
-
-function potetoRule({ event, repo, readTranscript, potetoMarked }) {
-  if (repo.state !== "managed" || !repo.config.potetoMode) return null;
-  if (event.agent_id) return null;
-  if (potetoMarked(event.session_id)) return null;
-  const transcript = readTranscript(event.transcript_path);
-  if (transcript !== null && POTETO_LOADED.some((p) => p.test(transcript))) return null;
-  return say(repo.config.lang).poteto();
 }
 
 function brokenRepoRule({ cmd, git, repo }) {
@@ -269,7 +256,7 @@ function brokenRepoRule({ cmd, git, repo }) {
 }
 
 // localReview(cwd, ref): the local review recorded for the tree of ref (.git/dev-rules/<tree>.json), or null.
-export function decide(event, { readRepo: read, lookupPullRequest, readTranscript, potetoMarked = () => false, listAdded = () => [], localReview = () => null }) {
+export function decide(event, { readRepo: read, lookupPullRequest, listAdded = () => [], localReview = () => null }) {
   const readRepo = (path) => {
     try {
       return read(path);
@@ -288,9 +275,7 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
     const path = input.file_path ?? input.notebook_path;
     const fileRepo = readRepo(path ? dirname(resolve(event.cwd, path)) : event.cwd);
     const reason = keepRulesOn(input, say(langOf(fileRepo)));
-    if (reason) return { rule: "keep-rules-on", reason };
-    const poteto = potetoRule({ event, repo: fileRepo, readTranscript, potetoMarked });
-    return poteto ? { rule: "poteto-mode-first", reason: poteto } : null;
+    return reason ? { rule: "keep-rules-on", reason } : null;
   }
 
   if (tool !== "Bash") return null;
@@ -314,10 +299,6 @@ export function decide(event, { readRepo: read, lookupPullRequest, readTranscrip
       if (!rule.appliesTo.includes(repo.state)) continue;
       const reason = rule.check({ cmd, git, env, repo, lookupPullRequest, listAdded, localReview, m: say(langOf(repo)) });
       if (reason) return { rule: rule.id, reason };
-    }
-    if (git?.sub === "commit") {
-      const reason = potetoRule({ event, repo, readTranscript, potetoMarked });
-      if (reason) return { rule: "poteto-mode-first", reason };
     }
     const moved = branchAfter(git);
     if (moved !== undefined && found.root) branchMoves.set(found.root, moved);

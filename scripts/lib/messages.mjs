@@ -32,15 +32,11 @@ const en = {
   ciNotRun: () => "CI has not run on this PR yet. Merge once CI is green.",
   ciNotGreen: (names) => `CI is not green (${names.join(", ")}). Check with gh pr checks and merge once everything is green.`,
   keepHooks: () => "Do not write settings that turn off the rules' hooks. To change the rules, open a PR in the dev-rules repository.",
-  potetoOff: () => "Do not turn off potetoMode. Talk to a person if it needs to change.",
-  poteto: () =>
-    "In this repository, load the poteto-mode skill and follow its playbook before working. Call poteto-mode with the Skill tool, then try again.",
   brokenRepo: (error, file) => `${error}. Until ${file} is fixed, commit, push, and creating or merging PRs are blocked.`,
   dismiss: () =>
     "Only a person may dismiss a spec finding with /spec-dismiss. If you think a finding is wrong, ask a person, with your reason. If it is right, fix the spec.",
 
   // Start of a conversation.
-  subagent: () => "You are a subagent. Before working, read the poteto-mode skill's SKILL.md and follow its steps.",
   brokenNote: (error) => `${error}. Fix this first. Until then, commit, push, and creating or merging PRs are blocked.`,
   unmanaged: () =>
     "This repository has no rules setup (.dev-rules.json) yet. Before starting work, suggest to the person that they set it up with /dev-rules:init.",
@@ -49,7 +45,7 @@ const en = {
   // Settings.
   badJson: (where, message) => `Cannot read ${where} as JSON: ${message}`,
   badShape: (where) =>
-    `${where} has the wrong shape (trunk and release are strings, branchTypes is an array of lowercase words, potetoMode is true or false, lang is "en" or "ja", and spec has dir and testFile as strings and paths and testDirs as arrays of strings)`,
+    `${where} has the wrong shape (trunk and release are strings, branchTypes is an array of lowercase words, lang is "en" or "ja", and spec has dir and testFile as strings and paths and testDirs as arrays of strings)`,
   notGitRepo: () => "Run this inside a git repository",
   noMergeBase: (base) => `Cannot find a common ancestor of ${base} and the current commit (fetch ${base} with git fetch)`,
 
@@ -135,14 +131,10 @@ const ja = {
   ciNotRun: () => "この PR の CI がまだ動いていません。CI が緑になってからマージしてください。",
   ciNotGreen: (names) => `CI が緑ではありません（${names.join("、")}）。gh pr checks で確かめ、全部緑になってからマージしてください。`,
   keepHooks: () => "規約のフックを切る設定は書かないでください。規約を変えたい時は dev-rules リポジトリに PR を出してください。",
-  potetoOff: () => "potetoMode を切らないでください。変えたい時は人に相談してください。",
-  poteto: () =>
-    "このリポジトリでは、作業の前に poteto-mode スキルを読み込み、その手順書（playbook）に沿って進める決まりです。Skill ツールで poteto-mode を呼んでから、もう一度試してください。",
   brokenRepo: (error, file) => `${error}。${file} を直すまで、commit、push、PR の作成とマージはできません。`,
   dismiss: () =>
     "/spec-dismiss で仕様の指摘を外せるのは人だけです。指摘が誤りだと思う時は、理由を添えて人に頼んでください。指摘が正しい時は仕様を直してください。",
 
-  subagent: () => "あなたはサブエージェントです。作業の前に poteto-mode スキルの SKILL.md を読み、その手順に沿ってください。",
   brokenNote: (error) => `${error}。最初にこれを直してください。直すまで commit、push、PR の作成とマージは止まります。`,
   unmanaged: () =>
     "このリポジトリには、まだ規約の準備（.dev-rules.json）がありません。作業を始める前に、/dev-rules:init で準備することを人に提案してください。",
@@ -150,7 +142,7 @@ const ja = {
 
   badJson: (where, message) => `${where} を JSON として読めません: ${message}`,
   badShape: (where) =>
-    `${where} の形が違います（trunk と release は文字列、branchTypes は小文字の英字の配列、potetoMode は true か false、lang は "en" か "ja"、spec は dir・testFile が文字列で paths・testDirs が文字列の配列）`,
+    `${where} の形が違います（trunk と release は文字列、branchTypes は小文字の英字の配列、lang は "en" か "ja"、spec は dir・testFile が文字列で paths・testDirs が文字列の配列）`,
   notGitRepo: () => "git リポジトリの中で実行してください",
   noMergeBase: (base) => `${base} と今のコミットの共通の祖先が見つかりません（git fetch で ${base} を取ってきてください）`,
 

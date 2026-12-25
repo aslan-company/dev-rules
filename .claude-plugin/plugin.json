@@ -1,6 +1,6 @@
 {
   "name": "dev-rules",
-  "description": "開発の規約（issue から始める、develop から切る、マージコミットだけ、poteto-mode など）をフックで守らせる",
+  "description": "pstack の拡張。仕様を先に合意し、受け入れ条件とテストを結び付け、その関門と Git の規約をフックと CI で守らせる",
   "author": { "name": "aslan-company" },
   "repository": "https://github.com/aslan-company/dev-rules"
 }
