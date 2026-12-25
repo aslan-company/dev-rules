@@ -117,7 +117,7 @@
 | REVIEW-02 | 異常 | AI が矛盾の指摘を返す | `--local` を実行する | FAIL を表示し、終了コード 1。PR には何も書かない | 単体 |
 | REVIEW-03 | 異常 | Claude が答えを返さない | レビューを実行する | ERROR を表示し、終了コード 2 | 単体 |
 | REVIEW-04 | 異常 | AI の reviewedDocuments が、渡した文書の一覧と合わない | レビューを実行する | INCONCLUSIVE、終了コード 1 | 単体 |
-| REVIEW-05 | 正常 | AI が decisionsRequired を 1 件以上返す | レビューを実行する | NEEDS_DECISION。選択肢、推奨、理由を表示する | 単体 |
+| REVIEW-05 | 正常 | AI が decisionsRequired を 1 件以上返す | レビューを実行する | NEEDS_DECISION、終了コード 1。選択肢、推奨、理由を表示する | 単体 |
 | REVIEW-06 | 異常 | mustChange の元の文の引用が、そのファイルに存在しない | レビューを実行する | その修正案を捨て、捨てたことを表示する | 単体 |
 | REVIEW-07 | 異常 | AUTO_FIX の根拠の引用が、差分にも変更メモにもない | レビューを実行する | その修正案を APPROVAL_REQUIRED に落とす | 単体 |
 | REVIEW-08 | 正常 | 前回と仕様も差分も同じで、プロンプトかモデルだけが変わった | レビューを実行する | 前回の結果を使わず、Claude にレビューさせる | 単体 |
