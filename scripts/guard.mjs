@@ -1,6 +1,7 @@
 // PreToolUse hook: stops a tool call that breaks the development rules and tells Claude why.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { potetoMarked } from "./lib/poteto.mjs";
 import { readRepo } from "./lib/repo.mjs";
 import { decide } from "./lib/rules.mjs";
@@ -37,6 +38,17 @@ function readTranscript(path) {
   }
 }
 
+// The local spec review records its result per tree in .git/dev-rules/ (scripts/spec-review.mjs --local).
+function localReview(cwd, ref) {
+  try {
+    const tree = run("git", ["rev-parse", `${ref}^{tree}`], cwd).trim();
+    const dir = resolve(cwd, run("git", ["rev-parse", "--git-common-dir"], cwd).trim());
+    return JSON.parse(readFileSync(join(dir, "dev-rules", `${tree}.json`), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 function deny(reason) {
   process.stdout.write(
     JSON.stringify({
@@ -47,7 +59,7 @@ function deny(reason) {
 
 try {
   const event = JSON.parse(readFileSync(0, "utf8"));
-  const verdict = decide(event, { readRepo, lookupPullRequest, readTranscript, potetoMarked, listAdded });
+  const verdict = decide(event, { readRepo, lookupPullRequest, readTranscript, potetoMarked, listAdded, localReview });
   if (verdict) deny(`[dev-rules: ${verdict.rule}] ${verdict.reason}`);
 } catch (error) {
   deny(`[dev-rules] Could not check the rules (${error.message}). Fix the cause, then try again.`);
