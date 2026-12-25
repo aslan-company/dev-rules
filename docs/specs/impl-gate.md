@@ -81,6 +81,7 @@
 | GATE-22 | 正常 | chore のブランチの実装の PR で、仕様の PR がない | CI が走る | 「0 Implementation gate」は仕様の PR を求めずに通る | 単体 |
 | GATE-23 | 異常 | `spec-conflict` の issue #12 が開いていて、変更メモに `実装を変えない: #12 理由` も `Implementation unchanged: #12 reason` もないか、行はあるが理由がない | 本文に `Closes #12` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、issue の番号と行の書き方を伝える | 単体 |
 | GATE-24 | 異常 | `spec-conflict` の issue #12 と #13 が開いていて、変更メモに `実装を変えない: #12 理由` だけがある | 本文に `Closes #12` と `Closes #13` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、#13 の行がないことを伝える | 単体 |
+| GATE-25 | 正常 | 手元のレビューが PASS した、または判断を頼むための push が要る | skills/spec で仕様を直す | PASS なら push して仕様の PR を出す。判断を頼むための push が要る時は、自分で push せず人に頼む | 手動 |
 
 ## テストデータ
 
