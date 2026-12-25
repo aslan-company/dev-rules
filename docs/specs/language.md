@@ -1,9 +1,9 @@
 # 英語と日本語の両方で使う
 
-- 状態: 実装済み
-- 版: v2
+- 状態: 合意
+- 版: v3
 - 接頭辞: LANG
-- 関わる仕様: spec-review.md
+- 関わる仕様: spec-review.md, impl-gate.md
 
 ## 目的
 
@@ -24,11 +24,12 @@
 - CI の「PR の規約」「仕様の規約」が出すメッセージと、手元の spec-check の出力。
 - 仕様の整合チェック（AI）の PR コメントの見出しと定型文、AI に書かせる指摘の言語。
 - 手元の仕様のレビュー（`--local`）の表示と、全体レビューの定期実行が立てる issue、spec/ のブランチの push を止める lefthook のメッセージ（spec-review.md）。
+- 実装の開始条件の関門がフックと CI で出すメッセージと、仕様の PR のマージ後に CI が issue に書くコメント（impl-gate.md）。
 - 会話の始めに Claude に渡す規約: `"en"` は rules.md（仕様ファーストなら rules-spec.md も）、`"ja"` は rules.ja.md（rules-spec.ja.md も）。規約に差し込む仕様の場所は、`"en"` は「, 」、`"ja"` は「、」でつなぐ。
 
 ### 言語で変わらないもの
 
-- CI のジョブ名。言語によらず英語にする: 「0 PR rules」「0 Spec rules」「1 Spec consistency (AI)」「Rerun spec consistency」「Full spec review (AI)」（全体レビューの定期実行、spec-review.md）。
+- CI のジョブ名。言語によらず英語にする: 「0 PR rules」「0 Spec rules」「1 Spec consistency (AI)」「Rerun spec consistency」「Full spec review (AI)」（全体レビューの定期実行、spec-review.md）、「0 Implementation gate」「Spec merged notice」（impl-gate.md）。
 - `/spec-dismiss`、ブランチの種類（feat、spec など）、`Closes #番号`、`Refs #番号`。
 - 全体レビューの定期実行が issue に付けるラベル `spec-conflict`、判断を頼むための push の環境変数 `DEV_RULES_SPEC_DECISION`、レビューの結果の値（PASS・FAIL・NEEDS_DECISION・INCONCLUSIVE・ERROR）、修正案の分類（AUTO_FIX・APPROVAL_REQUIRED・DECISION_REQUIRED）（spec-review.md）。
 
@@ -49,11 +50,13 @@
 | 種別 正常・異常・境界値・権限 | Normal・Error・Boundary・Permission |
 | テスト E2E・API・単体・手動 | E2E・API・Unit・Manual |
 | `影響なし: ファイル名 理由` | `No impact: file-name reason` |
-| `矛盾の確認: #issue番号 理由`（実装の PR の本文。確かめる関門と受け入れ条件は issue #21 の仕様） | `Conflict acknowledged: #number reason` |
+| `矛盾の確認: #issue番号 理由`（実装の PR の本文。確かめる関門と受け入れ条件は impl-gate.md） | `Conflict acknowledged: #number reason` |
+| `再評価: ファイル名 版`（実装の PR の本文。確かめる関門と受け入れ条件は impl-gate.md） | `Re-evaluated: file-name version` |
+| `実装を変えない: #issue番号 理由`（仕様の PR の変更メモ。確かめる CI のジョブと受け入れ条件は impl-gate.md） | `Implementation unchanged: #number reason` |
 
-- 1 つの仕様は 1 つの組で書く。仕様の組は `- 状態:` か `- Status:` のどちらがあるかで決まり、ほかの言葉がその組と違えば書式の誤りにする。どちらもなければ、今の「状態がない」誤りと同じに扱う。
+- 1 つの仕様は 1 つの組で書く。仕様の組は `- 状態:` か `- Status:` のどちらがあるかで決まり、ほかの言葉がその組と違えば書式の誤りにする。どちらもなければ、今の「状態がない」誤りと同じに扱う。両方あれば、組が混ざっているという書式の誤りにする。
 - 状態の移り変わりは意味で比べる。実装の PR で変えてよいのは、合意から実装済み（Agreed から Implemented）だけ。仕様の組を日本語から英語に変えるのは仕様の書き換えなので、仕様の PR で行う。
-- 「影響なし」と「No impact」、「矛盾の確認」と「Conflict acknowledged」は、どちらの言語のリポジトリでも受け付ける。「影響なし」を書く場所は仕様の PR の変更メモ、「矛盾の確認」を書く場所は実装の PR の本文（どちらも spec-review.md）。
+- 「影響なし」と「No impact」、「矛盾の確認」と「Conflict acknowledged」、「再評価」と「Re-evaluated」、「実装を変えない」と「Implementation unchanged」は、どちらの言語のリポジトリでも受け付ける。「影響なし」と「実装を変えない」を書く場所は仕様の PR の変更メモ（spec-review.md）、「矛盾の確認」と「再評価」を書く場所は実装の PR の本文（impl-gate.md）。
 - 仕様の置き場所にある `名前.ja.md` のような翻訳（ファイル名が `.英小文字2字.md` で終わるもの）は仕様として扱わない。書式の確認も、受け入れ条件とテストの突き合わせもしない。仕様の PR で変えてよい文書には含まれる。AI レビューには渡さない。
 - 雛形は英語の `_template.md` と日本語の `_template.ja.md` を用意する。
 
@@ -72,7 +75,7 @@
 | ------- | ------ | -------- | ---- | -------- | ------ |
 | LANG-01 | 正常   | `"lang": "ja"` のリポジトリ | `develop` の上で Claude が commit する | 日本語の理由で止まる | 単体 |
 | LANG-02 | 正常   | `"lang"` のないリポジトリ | `develop` の上で Claude が commit する | 英語の理由で止まる | 単体 |
-| LANG-03 | 異常   | `"lang": "fr"` のリポジトリ | 設定を読む | `en` か `ja` にするよう英語で知らせる設定の誤りになる | 単体 |
+| LANG-03 | 異常   | `"lang": "fr"` のリポジトリ | 設定を読む | `en` か `ja` にするよう英語で知らせる設定の誤りになり、直すまで commit、push、PR の作成とマージが止まる | 単体 |
 | LANG-04 | 正常   | `"lang": "en"` のリポジトリ | 会話を始める | rules.md の英語の規約が渡り、仕様ファーストなら仕様の場所が「, 」でつながる | 単体 |
 | LANG-05 | 正常   | `"lang": "ja"` で仕様ファーストのリポジトリ | 会話を始める | rules.ja.md と rules-spec.ja.md の日本語の規約が渡り、仕様の場所が「、」でつながる | 単体 |
 | LANG-06 | 正常   | 英語の組だけで書いた仕様 | 書式を確かめる | 誤りなしで読め、状態・版・接頭辞・関わる仕様・受け入れ条件の行が日本語の組と同じに取れる | 単体 |
@@ -88,6 +91,14 @@
 | LANG-16 | 正常 | `"lang": "ja"` のリポジトリの spec/ のブランチ | 手元の仕様のレビュー（`--local`）を走らせる | 指摘と定型文が日本語で、結果の値（PASS など）と修正案の分類（AUTO_FIX など）は英語のまま | 単体 |
 | LANG-17 | 正常 | `"lang": "ja"` のリポジトリ | 全体レビューの定期実行が issue を立てる | issue の見出しと指摘が日本語で、ラベルは `spec-conflict` のまま | 単体 |
 | LANG-18 | 正常 | `"lang": "ja"` のリポジトリの spec/ のブランチで、手元の PASS がない | 人が push する | lefthook が日本語の理由で止める | 単体 |
+| LANG-19 | 正常 | `"lang": "en"` のリポジトリで、対象の仕様 booking.md の版が、その仕様の PR がマージされた時の v1 から trunk で v2 に変わった実装の PR | 本文に `再評価: booking.md v2` を書く | 通る | 単体 |
+| LANG-20 | 正常 | `"lang": "ja"` のリポジトリ | 仕様の PR がマージされ、CI が issue にコメントする | コメントの見出しと定型文が日本語 | 単体 |
+| LANG-21 | 正常 | 仕様の PR で `booking.md` と `booking.ja.md` を変えた | 仕様の規約の確認と仕様の整合チェックを走らせる | `booking.ja.md` の変更は仕様の PR で変えてよい文書として通り、AI レビューに渡す文書の一覧に `booking.ja.md` は入らない | 単体 |
+| LANG-22 | 正常 | 準備のないリポジトリか、git でないフォルダ | Claude Code のフックが理由かお知らせを出す | 英語で出る | 単体 |
+| LANG-23 | 異常 | `- 状態:` と `- Status:` の両方がある仕様 | 書式を確かめる | 組が混ざっているという誤り | 単体 |
+| LANG-24 | 異常 | `- 状態:` も `- Status:` もない仕様 | 書式を確かめる | 状態がないという誤り | 単体 |
+| LANG-25 | 正常 | `"lang": "ja"` のリポジトリの feat のブランチで、仕様の PR がまだマージされていない | Claude がコードを編集する／実装の PR で CI が走る | フックの理由と「0 Implementation gate」のメッセージが日本語で、ジョブ名は「0 Implementation gate」のまま | 単体 |
+| LANG-26 | 正常 | `"lang": "en"` のリポジトリと `"lang": "ja"` のリポジトリ | `矛盾の確認:` と `Conflict acknowledged:` を実装の PR の本文に、`実装を変えない:` と `Implementation unchanged:` を仕様の PR の変更メモに、それぞれ書く | どちらのリポジトリでも、日本語と英語のどちらの行も受け付ける | 単体 |
 
 ## テストデータ
 
