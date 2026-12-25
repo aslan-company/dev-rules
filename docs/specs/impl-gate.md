@@ -42,7 +42,7 @@
 ### issue の流れ
 
 - 機能の issue では、仕様の PR は `Refs #番号` で出し、issue を閉じない。issue は実装の PR の `Closes #番号` で閉じる。仕様の PR の本文に、`spec-conflict` のラベルのない issue を閉じる `Closes #番号` があれば、CI の「0 Spec rules」が赤にする。
-- 例外は `spec-conflict` の issue。実装を変えずに仕様だけを直せば済む時は、仕様を直す仕様の PR の本文に `Closes #番号` を書いて閉じてよい。実装を変えない理由は、その PR の変更メモに書く（spec-review.md）。
+- 例外は `spec-conflict` の issue。実装を変えずに仕様だけを直せば済む時は、仕様を直す仕様の PR の本文に `Closes #番号` を書いて閉じてよい。実装を変えない理由は、その PR の変更メモに書く（spec-review.md）。理由が書いてあるかは、CI の別の確認ではなく AI の仕様のレビューが見る（変更メモはレビューの入力に入る）。
 - 仕様の PR がマージされたら、CI のジョブ「Spec merged notice」が issue にコメントする。中身は、仕様の PR の番号、仕様のファイル、版、その仕様の PR で足したか変えた受け入れ条件の ID（変えていない ID は載せない）。
 
 ### skills/spec（仕様を書く手順）
@@ -74,7 +74,7 @@
 | GATE-15 | 正常 | `spec-conflict` の issue が開いていて、仕様だけを直せば済む | 本文に `Closes #その issue の番号` を書いた仕様の PR を出す | 仕様の PR の確認は `Closes` を理由に止めない | 単体 |
 | GATE-16 | 正常 | 対象の仕様 booking.md の版が、その仕様の PR がマージされた時の v1 から trunk で v2 に変わった | PR の本文に `再評価: booking.md v2` か `Re-evaluated: booking.md v2` を書く | 通る | 単体 |
 | GATE-17 | 異常 | PR の本文に `再評価: booking.md v2` があり、その後 booking.md の版が trunk で v3 に変わった | CI が走る | 赤になり、v3 で再評価を求める | 単体 |
-| GATE-18 | 異常 | feat のブランチで、GitHub に問い合わせられない | Claude がコードを編集する | フックが理由を添えて止める | 単体 |
+| GATE-18 | 異常 | feat のブランチで、GitHub に問い合わせられないか、15 秒以内に答えが返らない | Claude がコードを編集する | フックが理由を添えて止める | 単体 |
 | GATE-19 | 異常 | `spec-conflict` のラベルのない機能の issue #12 | 本文に `Closes #12` を書いた仕様の PR を出す | 「0 Spec rules」が赤になり、`Refs #12` にするよう伝える | 単体 |
 | GATE-20 | 異常 | `.dev-rules.json` の `spec.requiredFor` が `["feat", "fix"]` で、fix のブランチの issue 番号と同じ番号の仕様の PR がまだマージされていない | Claude がコードを編集する | フックが止め、仕様の PR に戻るよう伝える | 単体 |
 | GATE-21 | 正常 | 手元のレビューが AUTO_FIX と APPROVAL_REQUIRED と DECISION_REQUIRED を 1 件ずつ返した | skills/spec で仕様を直す | AUTO_FIX は反映して道具なしの新しいセッションで再レビューし、APPROVAL_REQUIRED は案を示して人の承認を待ち、DECISION_REQUIRED は選択肢、比較、推奨を示して人に聞き、決定を変更メモに書く | 手動 |
@@ -85,7 +85,7 @@
 
 ## 非機能の条件
 
-- フックの確認は 15 秒以内に終わる。GitHub に問い合わせられない時は、理由を添えて止める。
+- フックの確認は 15 秒以内に終わる。GitHub に問い合わせられない時と、15 秒以内に答えが返らない時は、理由を添えて止める。
 
 ## 対象外
 
