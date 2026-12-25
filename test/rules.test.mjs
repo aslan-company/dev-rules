@@ -8,13 +8,14 @@ import { decide } from "../scripts/lib/rules.mjs";
 
 const POTETO = '{"type":"tool_use","name":"Skill","input":{"skill":"poteto-mode"}}';
 
-function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, marked = [], pr = null, agent, config = DEFAULTS } = {}) {
+function run(tool, input, { branch = "feat/12-login", state = "managed", transcript = POTETO, marked = [], pr = null, agent, config = DEFAULTS, local = null } = {}) {
   const event = { tool_name: tool, tool_input: input, cwd: "/repo", session_id: "s1", transcript_path: "/t.jsonl", agent_id: agent };
   return decide(event, {
     readRepo: () => (state === "not-git" ? { state } : { state, root: "/repo", branch, config }),
     lookupPullRequest: () => pr,
     readTranscript: () => transcript,
     potetoMarked: (sessionId) => marked.includes(sessionId),
+    localReview: () => local,
   });
 }
 
@@ -325,5 +326,24 @@ describe("spec findings", () => {
     writeFileSync(join(dir, "x.test.mjs"), `${dismissal}\n`);
     assert.equal(bash(`git add ${join(dir, "x.test.mjs")} && git commit -m "test: x"`), null);
     assert.equal(bash('gh pr comment 12 --body "人が `/spec-dismiss F番号 理由` で外せます"'), null);
+  });
+});
+
+describe("spec push gate", () => {
+  const config = { ...DEFAULTS, spec: SPEC_DEFAULTS };
+  const on = (local) => ({ branch: "spec/12-booking", config, local });
+  test("REVIEW-15 a push from a spec/ branch without a local PASS for its tree is stopped", () => {
+    assert.equal(rule(bash("git push -u origin spec/12-booking", on(null))), "spec-push-needs-local-pass");
+    assert.equal(rule(bash("git push", on({ result: "FAIL" }))), "spec-push-needs-local-pass");
+    assert.match(bash("git push", on(null)).reason, /spec-review\.mjs --local/);
+    assert.equal(bash("git push -u origin spec/12-booking", on({ result: "PASS" })), null);
+  });
+  test("REVIEW-16 Claude cannot push with DEV_RULES_SPEC_DECISION=1", () => {
+    assert.equal(rule(bash("DEV_RULES_SPEC_DECISION=1 git push", on(null))), "spec-decision-push-by-human");
+    assert.equal(rule(bash("export DEV_RULES_SPEC_DECISION=1 && git push", on({ result: "PASS" }))), "spec-decision-push-by-human");
+  });
+  test("other branches, and repositories without specs, are not gated", () => {
+    assert.equal(bash("git push -u origin feat/12-login", { config, local: null }), null);
+    assert.equal(bash("git push", { branch: "spec/12-booking", local: null }), null);
   });
 });

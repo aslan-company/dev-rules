@@ -127,7 +127,10 @@ export function parseSpec({ path, text }, lang = "en") {
     } else {
       rows = [];
       for (const line of tableLines.slice(2)) {
-        const [id = "", kindText = "", , , , method = ""] = cells(line);
+        const [id = "", kindText = "", precondition = "", action = "", expected = "", method = ""] = cells(line);
+        [precondition, action, expected].forEach((cell, i) => {
+          if (cell === "") errors.push(m.emptyCell(id, v.columns[i + 2]));
+        });
         const methodTexts = method.split("+").map((t) => t.trim());
         rows.push({ id, kindText, kind: v.kinds[kindText], methodTexts, methods: methodTexts.map((t) => v.methods[t]) });
       }
@@ -210,13 +213,25 @@ function underAny(path, paths) {
   return paths.some((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`));
 }
 
+// A spec PR's change memo: <spec dir>/changes/<issue number>.md, the number taken from the branch name.
+export function changeMemoPath(dir, branch) {
+  const issue = branch?.match(/^[a-z]+\/(\d+)-/)?.[1];
+  return issue ? `${dir}/changes/${issue}.md` : null;
+}
+
+// The version line in either keyword set.
+function versionOf(text) {
+  return meta(text, VOCAB.ja.version) ?? meta(text, VOCAB.en.version);
+}
+
 function withoutState(text) {
   return text.replace(new RegExp(`^- (?:${VOCAB.ja.status}|${VOCAB.en.status}): .*$`, "m"), "");
 }
 
 // changed: [{ path, before, after }], with before or after null for an added or deleted file.
 // specsBefore and specsAfter: every spec at the merge base and in the merged tree, parsed.
-export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, body, spec: settings, lang = "en" }) {
+// memo: the text of a spec PR's change memo (changeMemoPath), where "No impact" lines are read; memoPath names it.
+export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, memo = "", memoPath, spec: settings, lang = "en" }) {
   const m = say(lang);
   const findings = [];
   const error = (path, message) => findings.push({ level: "error", path, message });
@@ -230,16 +245,19 @@ export function checkPullRequest({ kind, changed, specsBefore = [], specsAfter, 
         error(file.path, m.specPrPaths(settings.paths));
       }
     }
-    const acknowledged = new Set([...(body ?? "").matchAll(NO_IMPACT)].map((m) => m[1]));
+    const acknowledged = new Set([...(memo ?? "").matchAll(NO_IMPACT)].map((m) => m[1]));
     const changedNames = new Set(changed.filter((f) => isSpec(f.path)).map((f) => basename(f.path)));
     for (const file of changed) {
       const spec = specsAfter.find((s) => s.path === file.path);
       if (!spec) continue;
       if (spec.state !== STATE.agreed) error(file.path, m.specPrAgreed(VOCAB[spec.vocab]));
+      if (file.before !== null && file.after !== null && withoutState(file.before) !== withoutState(file.after) && versionOf(file.before) === versionOf(file.after)) {
+        error(file.path, m.specPrVersion(VOCAB[spec.vocab]));
+      }
       const around = new Set([...neighbors(specsBefore, spec.name), ...neighbors(specsAfter, spec.name)]);
       for (const other of around) {
         if (changedNames.has(other) || acknowledged.has(other)) continue;
-        error(file.path, m.specPrRelated(other));
+        error(file.path, m.specPrRelated(other, memoPath ?? `${settings.dir}/changes/<issue>.md`));
       }
     }
     return findings;

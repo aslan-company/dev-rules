@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { say } from "./lib/messages.mjs";
 import { CONFIG_FILE } from "./lib/repo.mjs";
 import { openPullRequest } from "./lib/pull.mjs";
-import { checkPullRequest, isSpecPath, lintSpecs, parseSpec, pullRequestKind } from "./lib/spec.mjs";
+import { changeMemoPath, checkPullRequest, isSpecPath, lintSpecs, parseSpec, pullRequestKind } from "./lib/spec.mjs";
 
 const skipDirs = new Set(["node_modules", "dist", "build", ".git", ".turbo", "tmp", "vendor", "test-results", "playwright-report"]);
 
@@ -65,9 +65,10 @@ function main() {
     const head = args.head ?? git("rev-parse", "--abbrev-ref", "HEAD").trim();
     const base = args.base.replace(/^origin\//, "");
     const kind = pullRequestKind({ base, head, trunk: config.trunk, release: config.release });
-    const body = args["body-file"] ? readFileSync(args["body-file"], "utf8") : "";
+    const memoPath = changeMemoPath(settings.dir, head);
+    const memo = memoPath ? (show("HEAD", memoPath) ?? "") : "";
     console.log(m.specCheckPr(m.prKind[kind], changed.length));
-    findings.push(...checkPullRequest({ kind, changed, specsBefore, specsAfter: specs, body, spec: settings, lang }));
+    findings.push(...checkPullRequest({ kind, changed, specsBefore, specsAfter: specs, memo, memoPath, spec: settings, lang }));
   }
 
   for (const f of findings) console.log(`${f.level === "error" ? "✗" : "!"} ${f.path}: ${f.message}`);
